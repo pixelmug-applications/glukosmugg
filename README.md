@@ -1,7 +1,8 @@
 # GlukosMugg on the mug (PixelMug S1 Pro / Lite)
 
 The glucose graph, fetched and drawn **on the mug itself**. The mug logs in to Dexcom Share,
-reads the last 6 hours every two minutes and draws the same 32×16 graph as the Android app:
+reads the last 6 hours once per sensor reading (every 5 minutes, 20 s after the
+next reading is due) and draws the same 32×16 graph as the Android app:
 the target range as a green band, one bar per column, and the current value at the top
 (white in range, yellow high, red low, grey when the newest value is older than 16 minutes).
 Once it runs, no phone or computer has to stay on.

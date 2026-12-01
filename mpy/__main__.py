@@ -21,7 +21,9 @@ import graph
 
 APP_ID = "GlukosMugg"
 SETTINGS = "settings.json"
-POLL_MS = 120000                      # Dexcom publishes every 5 min; check every 2 min
+CGM_MS = 300000                       # the sensor sends a reading every 5 min
+AFTER_MS = 20000                      # ask this long after a reading is due, so it has arrived
+MIN_GAP_MS = 240000                   # never ask Dexcom more often than every 4 min
 RETRY_MS = (30000, 60000, 120000, 300000)   # bounded back-off after failures
 UNIX_2000 = 946684800
 
@@ -188,7 +190,7 @@ def fetch():
         last_error = ""
         if got:
             print("glucose", got[-1][1], "mg/dL, n =", len(got))
-        wait = POLL_MS
+        wait = poll_wait(got)
     except dexcom.AuthError as error:
         # stop here until new settings arrive: repeated wrong passwords lock the Dexcom account
         status = "auth"
@@ -204,6 +206,18 @@ def fetch():
     next_fetch = None if wait is None else time.ticks_add(time.ticks_ms(), wait)
     if ble.ready:
         ble.publish_state()
+
+
+def poll_wait(got):
+    """One Dexcom call per sensor reading: wait until 20 s after the next reading is due
+    (newest reading + 5 min), and never less than 4 min, so it averages one call per 5 min."""
+    now = now_ms()
+    if not got or now is None:
+        return CGM_MS
+    wait = got[-1][0] + CGM_MS + AFTER_MS - now
+    while wait < MIN_GAP_MS:
+        wait += CGM_MS
+    return min(wait, CGM_MS + MIN_GAP_MS)   # a clock off by minutes must not stall the graph
 
 
 def due():
