@@ -1,6 +1,7 @@
-# graph.py — the 32x16 glucose "VU meter", the same picture the Android app sends as a GIF:
-# dark background, the target range as a green band, one bar per column (6 h of readings),
-# the newest column emphasised, and the current value centred at the top.
+# graph.py — the 32x16 glucose "VU meter": dark background, one bar per column (6 h of
+# readings), and at the top a small face plus the current value. The face's colour and mouth
+# show where the value is (green smile in range, yellow straight mouth high, red frown low);
+# its eyes look up while glucose rises and down while it falls.
 
 import micropyxel as pyxel
 
@@ -9,6 +10,8 @@ MGDL_PER_MMOL = 18.0182
 Y_LO = 3.0 * MGDL_PER_MMOL   # bottom of the scale, 54 mg/dL
 Y_HI = 13.0 * MGDL_PER_MMOL  # top of the scale, 234 mg/dL
 STALE_MIN = 16
+TREND_MIN = 10          # compare with a reading at least this many minutes older
+TREND_RATE = 1.0        # mg/dL per minute; Dexcom calls anything slower "flat"
 
 # 0 bg, 1 band, 2 low, 3 lowDim, 4 inrange, 5 inrangeDim, 6 high, 7 highDim, 8 white, 9 gray, 10 amber,
 # 11 blue (Bluetooth connected)
@@ -69,6 +72,40 @@ def _columns(values):
     return out
 
 
+# 5 wide x 6 high. Eyes on row 0, 1 or 2 (rising, flat, falling); mouth on rows 4-5.
+MOUTHS = {
+    "smile": ("1...1", ".111."),
+    "flat": (".....", "11111"),
+    "frown": (".111.", "1...1"),
+}
+FACE_W = 5
+
+
+def trend(readings):
+    """+1 rising, -1 falling, 0 flat or unknown, from the newest reading and one 10+ min older."""
+    if len(readings) < 2:
+        return 0
+    t1, v1 = readings[-1]
+    for t0, v0 in reversed(readings[:-1]):
+        minutes = (t1 - t0) / 60000
+        if minutes >= TREND_MIN:
+            if minutes > 30:
+                return 0          # a gap in the data says nothing about the trend
+            rate = (v1 - v0) / minutes
+            return 1 if rate > TREND_RATE else (-1 if rate < -TREND_RATE else 0)
+    return 0
+
+
+def _face(x, mood, direction, col):
+    eye_row = 1 - direction
+    pyxel.pset(x + 1, eye_row, col)
+    pyxel.pset(x + 3, eye_row, col)
+    for r, row in enumerate(MOUTHS[mood]):
+        for c in range(FACE_W):
+            if row[c] == "1":
+                pyxel.pset(x + c, 4 + r, col)
+
+
 def _text_width(s):
     w = 0
     for ch in s:
@@ -101,8 +138,6 @@ def draw(readings, now_ms, low, high, unit):
     """readings: [(epoch_ms, mg_dl)] oldest first. now_ms may be None if the clock is unknown.
     Draws into the frame; the main loop (pyxel.run) puts it on the screen."""
     pyxel.cls(BG)
-    r_hi, r_lo = _row(high), _row(low)
-    pyxel.rect(0, min(r_hi, r_lo), W, abs(r_lo - r_hi) + 1, BAND)
 
     # Every column, the newest included, is a dim bar with a bright top point. The newest is not
     # drawn brighter: a full-height bright bar at the right edge reads as a sudden drop, and an
@@ -122,11 +157,19 @@ def draw(readings, now_ms, low, high, unit):
     cur = readings[-1][1] if readings else None
     txt = "--" if cur is None else fmt(cur, unit)
     if stale or cur is None:
-        col = GRAY if stale else WHITE
+        col = face_col = GRAY
+        mood, direction = "flat", 0
     else:
         z = _zone(cur, low, high)
         col = 2 if z == "low" else (6 if z == "high" else WHITE)
-    _text((W - _text_width(txt)) // 2, 1, txt, col)
+        face_col = _full(z)
+        mood = "frown" if z == "low" else ("flat" if z == "high" else "smile")
+        direction = trend(readings)
+    width = FACE_W + 2 + _text_width(txt)
+    x = (W - width) // 2
+    pyxel.rect(x - 1, 0, width + 2, 7, BG)   # keep face and number readable over tall bars
+    _face(x, mood, direction, face_col)
+    _text(x + FACE_W + 2, 1, txt, col)
 
 
 def message(text, col=AMBER):

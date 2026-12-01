@@ -2,9 +2,10 @@
 
 The glucose graph, fetched and drawn **on the mug itself**. The mug logs in to Dexcom Share,
 reads the last 6 hours once per sensor reading (every 5 minutes, 20 s after the
-next reading is due) and draws the same 32×16 graph as the Android app:
-the target range as a green band, one bar per column, and the current value at the top
-(white in range, yellow high, red low, grey when the newest value is older than 16 minutes).
+next reading is due) and draws a 32×16 graph: one bar per column, and at the top a small face
+and the current value. The face's colour and mouth show where the value is (green smile in
+range, yellow straight mouth high, red frown low) and its eyes look up while glucose rises and
+down while it falls. Everything turns grey when the newest value is older than 16 minutes.
 Once it runs, no phone or computer has to stay on.
 
 Not a medical device: your CGM app and its alarms still rule.
