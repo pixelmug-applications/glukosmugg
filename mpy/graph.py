@@ -1,5 +1,6 @@
 # graph.py — the 32x16 glucose "VU meter": dark background, one bar per column (6 h of
-# readings), and at the top a small face plus the current value. The face's colour and mouth
+# readings in columns 1-31), and at the top a small face plus the current value. Column 0 is a
+# light-grey bar that fills from the bottom up until the mug next asks Dexcom for a value. The face's colour and mouth
 # show where the value is (green smile in range, yellow straight mouth high, red frown low);
 # its eyes look up while glucose rises and down while it falls.
 
@@ -14,10 +15,11 @@ TREND_MIN = 10          # compare with a reading at least this many minutes olde
 TREND_RATE = 1.0        # mg/dL per minute; Dexcom calls anything slower "flat"
 
 # 0 bg, 1 band, 2 low, 3 lowDim, 4 inrange, 5 inrangeDim, 6 high, 7 highDim, 8 white, 9 gray, 10 amber,
-# 11 blue (Bluetooth connected)
+# 11 blue (Bluetooth connected), 12 light grey (time to the next value)
 PALETTE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0x781818, 0x3CDC5A, 0x186028, 0xFAC828, 0x785C10,
-           0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF]
-BG, BAND, RED, WHITE, GRAY, AMBER, BLUE = 0, 1, 2, 8, 9, 10, 11
+           0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4]
+BG, BAND, RED, WHITE, GRAY, AMBER, BLUE, LIGHT = 0, 1, 2, 8, 9, 10, 11, 12
+GRAPH_X = 1             # the graph's first column; column 0 holds the countdown bar
 
 FONT = {
     "0": ("111", "101", "101", "101", "111"),
@@ -89,14 +91,14 @@ def _row(v):
     return int(round((1 - t) * (H - 1)))
 
 
-def _columns(values):
-    """Average the series into W columns (None where there is nothing)."""
-    out = [None] * W
+def _columns(values, cols):
+    """Average the series into `cols` columns (None where there is nothing)."""
+    out = [None] * cols
     n = len(values)
     if n == 0:
         return out
-    per = n / W
-    for c in range(W):
+    per = n / cols
+    for c in range(cols):
         a = int(c * per)
         b = max(a + 1, int((c + 1) * per))
         chunk = values[min(a, n):min(b, n)]
@@ -166,25 +168,39 @@ def fmt(mgdl, unit):
     return "%.1f" % (mgdl / MGDL_PER_MMOL)
 
 
-def draw(readings, stale, low, high, unit):
+def countdown(progress):
+    """Column 0: light grey from the bottom up, empty right after a fetch and full just before
+    the next one (progress 0..1). None, while polling is paused, leaves the column empty."""
+    if progress is None:
+        return
+    n = min(H, int(max(0.0, progress) * (H + 1)))
+    for i in range(n):
+        pyxel.pset(0, H - 1 - i, LIGHT)
+
+
+def draw(readings, stale, low, high, unit, progress=None):
     """readings: [(epoch_ms, mg_dl)] oldest first. stale: the newest reading is older than
     STALE_MIN minutes, or its age is unknown; the face, number and newest bar then turn grey.
+    progress: how far the wait for the next Dexcom fetch has come, 0..1, or None.
     Draws into the frame; the main loop (pyxel.run) puts it on the screen."""
     pyxel.cls(BG)
+    countdown(progress)
 
     # Every column, the newest included, is a dim bar with a bright top point. The newest is not
     # drawn brighter: a full-height bright bar at the right edge reads as a sudden drop, and an
     # unfilled one looks broken. Only its top point turns grey when the data is stale.
-    cols = _columns([v for _, v in readings])
-    for c in range(W):
+    n = W - GRAPH_X
+    cols = _columns([v for _, v in readings], n)
+    for c in range(n):
         v = cols[c]
         if v is None:
             continue
+        x = GRAPH_X + c
         top = _row(v)
         z = _zone(v, low, high)
         if top < H - 1:
-            pyxel.line(c, top + 1, c, H - 1, _dim(z))
-        pyxel.pset(c, top, GRAY if (stale and c == W - 1) else _full(z))
+            pyxel.line(x, top + 1, x, H - 1, _dim(z))
+        pyxel.pset(x, top, GRAY if (stale and c == n - 1) else _full(z))
 
     cur = readings[-1][1] if readings else None
     txt = "--" if cur is None else fmt(cur, unit)
@@ -198,7 +214,7 @@ def draw(readings, stale, low, high, unit):
         mood = "frown" if z == "low" else ("flat" if z == "high" else "smile")
         direction = trend(readings)
     width = FACE_W + 2 + _text_width(txt)
-    x = (W - width) // 2
+    x = GRAPH_X + (W - GRAPH_X - width) // 2
     _veil(x - 1, 0, width + 2, 7)   # the graph shows through, dimmed, behind face and number
     _face(x, mood, direction, face_col)
     _text(x + FACE_W + 2, 1, txt, col)

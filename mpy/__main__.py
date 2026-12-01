@@ -36,6 +36,7 @@ status = "setup"     # setup | login | ok | error | auth
 last_error = ""
 failures = 0
 next_fetch = None    # ticks_ms when the next fetch is due (None = now)
+wait_from = None     # ticks_ms when that wait began (for the countdown bar)
 fetch_now = False    # set by new settings: test the login even while a phone is connected
 connected = False
 last_ok = None       # ticks_ms of the last successful Dexcom fetch (ages readings without a clock)
@@ -206,7 +207,7 @@ def on_disconnect(conn, reason):
 
 # ---------------------------------------------------------------- Dexcom
 def fetch():
-    global readings, status, failures, next_fetch, last_error, fetch_now, last_ok
+    global readings, status, failures, next_fetch, last_error, fetch_now, last_ok, wait_from
     fetch_now = False
     if share is None or status == "auth":
         return
@@ -232,7 +233,8 @@ def fetch():
         print("dexcom error:", last_error)
         wait = RETRY_MS[min(failures, len(RETRY_MS) - 1)]
         failures += 1
-    next_fetch = None if wait is None else time.ticks_add(time.ticks_ms(), wait)
+    wait_from = time.ticks_ms()
+    next_fetch = None if wait is None else time.ticks_add(wait_from, wait)
     if ble.ready:
         ble.publish_state()
 
@@ -259,6 +261,18 @@ def due():
     return next_fetch is None or time.ticks_diff(time.ticks_ms(), next_fetch) >= 0
 
 
+def progress():
+    """0..1 of the wait until the next Dexcom fetch, for the countdown bar; None while
+    nothing is scheduled (a phone is connected, or the login was rejected)."""
+    if connected or status == "auth" or next_fetch is None or wait_from is None:
+        return None
+    total = time.ticks_diff(next_fetch, wait_from)
+    if total <= 0:
+        return 1.0
+    done = time.ticks_diff(time.ticks_ms(), wait_from)
+    return max(0.0, min(1.0, done / total))
+
+
 # ---------------------------------------------------------------- loop
 def update(rt):
     ble.poll()
@@ -269,7 +283,8 @@ def update(rt):
 
 def draw(rt):
     if readings and settings:
-        graph.draw(readings, is_stale(), settings["low"], settings["high"], settings["unit"])
+        graph.draw(readings, is_stale(), settings["low"], settings["high"], settings["unit"],
+                   progress())
     elif status == "setup":
         graph.message("SETUP")
     elif status == "auth":

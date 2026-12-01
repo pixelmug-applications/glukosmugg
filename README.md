@@ -9,6 +9,8 @@ and the current value. The face's colour and mouth show where the value is (gree
 range, yellow straight mouth high, red frown low) and its eyes look up while glucose rises and
 down while it falls. Everything turns grey when the newest value is older than 16 minutes. Behind the face and number
 the graph shows through a dark panel; how much (40 % by default) is a setting on the settings page.
+The leftmost column is a light-grey bar that fills from the bottom up while the mug waits to
+fetch the next value, and starts empty again after each fetch.
 Once it runs, no phone or computer has to stay on.
 
 > **Not a medical device.** GlukosMugg is a hobby display. Do not use it for diagnosis or
