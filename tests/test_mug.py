@@ -247,6 +247,71 @@ class MugTest(unittest.TestCase):
         self.m["on_connect"](None)                                     # polling paused
         self.assertIsNone(self.m["progress"]())
 
+    # ------------------------------------------------------------ animation
+    def series(self, last, n=72):
+        return [(NOW - (n - 1 - i) * 5 * MINUTE, 120) for i in range(n - 1)] + [(NOW, last)]
+
+    def frames(self, readings, count, stale=False):
+        for _ in range(count):
+            self.m["graph"].draw(readings, stale, 70, 180, "mmol")
+
+    def test_a_new_value_grows_the_newest_bar_from_the_bottom(self):
+        graph = self.m["graph"]
+        readings = self.series(150)
+        self.frames(readings, 20)
+        readings = readings[1:] + [(NOW + 5 * MINUTE, 160)]
+        self.frames(readings, 1)
+        newest = [micropyxel.frame[y * 32 + 31] for y in range(16)]
+        self.assertLess(16 - newest.count(graph.BG), 4)          # just started: a short bar
+        self.frames(readings, graph.SLIDE_F)
+        newest = [micropyxel.frame[y * 32 + 31] for y in range(16)]
+        self.assertGreaterEqual(16 - newest.count(graph.BG), 7)  # grown to its value
+
+    def test_wink_only_when_a_value_comes_back_into_range(self):
+        graph = self.m["graph"]
+        readings = self.series(200)                               # high
+        self.frames(readings, 5)
+        self.assertFalse(graph._frame < graph._wink_until)
+        readings = readings[1:] + [(NOW + 5 * MINUTE, 170)]       # back in range
+        self.frames(readings, 1)
+        self.assertTrue(graph._frame < graph._wink_until)
+        self.frames(readings, graph.WINK_F)
+        readings = readings[1:] + [(NOW + 10 * MINUTE, 160)]      # in range to in range
+        self.frames(readings, 1)
+        self.assertFalse(graph._frame < graph._wink_until)
+
+    def test_asleep_when_stale(self):
+        graph = self.m["graph"]
+        self.frames(self.series(120), 10, stale=True)
+        top = micropyxel.frame[:7 * 32]
+        self.assertGreaterEqual(top.count(graph.GRAY), 10)        # closed eyes, number and z
+        self.assertNotIn(graph.WHITE, top)
+
+    def test_views_cycle_and_a_new_value_shows_the_graph(self):
+        graph = self.m["graph"]
+        readings = self.series(120)
+        seen = []
+        for _ in range(2 * (graph.GRAPH_F + graph.VIEW_F) + 1):
+            graph.draw(readings, False, 70, 180, "mmol")
+            if not seen or seen[-1] != graph.view():
+                seen.append(graph.view())
+        self.assertEqual(seen, ["graph", "big", "graph", "tir", "graph"])
+        while graph.view() != "big":
+            graph.draw(readings, False, 70, 180, "mmol")
+        graph.draw(readings[1:] + [(NOW + 5 * MINUTE, 125)], False, 70, 180, "mmol")
+        self.assertEqual(graph.view(), "graph")
+
+    def test_time_in_range_view(self):
+        graph = self.m["graph"]
+        readings = [(NOW - i * 5 * MINUTE, v) for i, v in enumerate([60] * 10 + [120] * 80 + [200] * 10)][::-1]
+        graph.reset()
+        graph._view_at = -(2 * graph.GRAPH_F + graph.VIEW_F)      # straight to the TIR view
+        graph._newest = readings[-1][0]
+        graph.draw(readings, False, 70, 180, "mmol")
+        self.assertEqual(graph.view(), "tir")
+        bar = [micropyxel.frame[15 * 32 + x] for x in range(1, 32)]
+        self.assertEqual((bar.count(graph.RED), bar.count(4), bar.count(6)), (3, 25, 3))
+
 
 if __name__ == "__main__":
     unittest.main()

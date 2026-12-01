@@ -11,6 +11,13 @@ down while it falls. Everything turns grey when the newest value is older than 1
 the graph shows through a dark panel; how much (40 % by default) is a setting on the settings page.
 The leftmost column is a light-grey bar that fills from the bottom up while the mug waits to
 fetch the next value, and starts empty again after each fetch.
+
+The display is animated: the face blinks and glances around, sleeps (closed eyes, a rising "z")
+when the value is old, and winks with a short sparkle when a new value brings glucose back into
+range. A new value slides the curve into place and grows the newest bar from the bottom; the bars
+shade from dark to bright, and the newest top point breathes slowly. Every 30 s the graph gives
+way for 4 s to a large number with a trend arrow, or to the share of the graph's 6 hours spent
+low, in range and high. Nothing flashes or looks like an alarm: the mug has no alarms.
 Once it runs, no phone or computer has to stay on.
 
 > **Not a medical device.** GlukosMugg is a hobby display. Do not use it for diagnosis or

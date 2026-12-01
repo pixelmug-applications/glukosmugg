@@ -1,8 +1,22 @@
 # graph.py — the 32x16 glucose "VU meter": dark background, one bar per column (6 h of
 # readings in columns 1-31), and at the top a small face plus the current value. Column 0 is a
-# light-grey bar that fills from the bottom up until the mug next asks Dexcom for a value. The face's colour and mouth
-# show where the value is (green smile in range, yellow straight mouth high, red frown low);
-# its eyes look up while glucose rises and down while it falls.
+# light-grey bar that fills from the bottom up until the mug next asks Dexcom for a value.
+#
+# The face's colour and mouth show where the value is (green smile in range, yellow straight
+# mouth high, red frown low); its eyes look up while glucose rises and down while it falls.
+#
+# It is animated at the loop's 10 frames per second:
+#   - the face blinks and now and then glances sideways; its eyes glide to the trend row
+#   - with a stale value it sleeps: closed eyes and a small grey "z" rising beside it
+#   - when a new value brings glucose back into range it winks, with a short sparkle
+#   - a new value slides the curve into place and the newest bar grows up from the bottom
+#   - bars shade from dark at the bottom to brighter under the top point
+#   - the newest top point breathes slowly
+#   - every 30 s the graph gives way for 4 s to a large number with a trend arrow, and next
+#     time to the share of the graph's 6 hours that was in range
+# None of it is an alarm: the mug has no alarms, and nothing flashes for a low value.
+
+import math
 
 import micropyxel as pyxel
 
@@ -16,10 +30,34 @@ TREND_RATE = 1.0        # mg/dL per minute; Dexcom calls anything slower "flat"
 
 # 0 bg, 1 band, 2 low, 3 lowDim, 4 inrange, 5 inrangeDim, 6 high, 7 highDim, 8 white, 9 gray, 10 amber,
 # 11 blue (Bluetooth connected), 12 light grey (time to the next value)
-PALETTE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0x781818, 0x3CDC5A, 0x186028, 0xFAC828, 0x785C10,
-           0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4]
+BASE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0x781818, 0x3CDC5A, 0x186028, 0xFAC828, 0x785C10,
+        0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4]
 BG, BAND, RED, WHITE, GRAY, AMBER, BLUE, LIGHT = 0, 1, 2, 8, 9, 10, 11, 12
 GRAPH_X = 1             # the graph's first column; column 0 holds the countdown bar
+
+ZONES = ("low", "inrange", "high")
+GRAD_STEPS = 5          # bar shades per zone, from the dim colour up to 60 % of the bright one
+GRAD = len(BASE)        # shade k of zone i is index GRAD + i * GRAD_STEPS + k
+PULSE = GRAD + len(ZONES) * GRAD_STEPS   # the newest top point; its colour changes every frame
+
+
+def _mix(a, b, t):
+    out = 0
+    for shift in (16, 8, 0):
+        ca, cb = (a >> shift) & 255, (b >> shift) & 255
+        out |= int(ca + (cb - ca) * t + 0.5) << shift
+    return out
+
+
+def _gradient():
+    out = []
+    for dim, full in ((3, 2), (5, 4), (7, 6)):
+        for k in range(GRAD_STEPS):
+            out.append(_mix(BASE[dim], BASE[full], 0.6 * k / (GRAD_STEPS - 1)))
+    return out
+
+
+PALETTE = BASE + _gradient() + [BASE[4]]
 
 FONT = {
     "0": ("111", "101", "101", "101", "111"),
@@ -34,7 +72,15 @@ FONT = {
     "9": ("111", "101", "111", "001", "111"),
     ".": ("0", "0", "0", "0", "1"),
     "-": ("000", "000", "111", "000", "000"),
+    "%": ("101", "001", "010", "100", "101"),
 }
+
+ARROWS = {   # 5 x 7, for the large-number view
+    1: ("..1..", ".111.", "1.1.1", "..1..", "..1..", "..1..", "..1.."),
+    0: (".....", "..1..", "...1.", "11111", "...1.", "..1..", "....."),
+    -1: ("..1..", "..1..", "..1..", "..1..", "1.1.1", ".111.", "..1.."),
+}
+ZZZ = ("111", ".1.", "111")
 
 
 # Behind the face and number the graph shows through a dark panel. "See-through" is how much of
@@ -43,6 +89,14 @@ FONT = {
 SEE_THROUGH = 40              # percent, default
 SHADE = len(PALETTE)          # colour i behind the panel is index SHADE + i
 _see_through = None
+
+# Timing, in frames (the main loop runs at 10 fps).
+FPS = 10
+SLIDE_F = 8             # a new value slides in over 0.8 s
+GRAPH_F = 30 * FPS      # the graph shows for 30 s ...
+VIEW_F = 4 * FPS        # ... then the large number or the time in range for 4 s
+BREATH_F = 30           # the newest top point breathes once every 3 s
+WINK_F = 20             # wink and sparkle for 2 s
 
 
 def _shaded(rgb, pct):
@@ -59,15 +113,50 @@ def set_see_through(pct):
         pyxel.set_palette([_shaded(c, pct) for c in PALETTE], SHADE)
 
 
+# ---------------------------------------------------------------- animation state
+_frame = 0
+_newest = None          # timestamp of the newest reading seen
+_zone_prev = None       # its zone
+_from = None            # column values when the current slide began (None = from the bottom)
+_to = None              # column values now
+_slide_at = -SLIDE_F    # frame the current slide began
+_view_at = 0            # frame the graph/number/TIR cycle began
+_eye_y = 1.0            # eye row, gliding toward the trend row
+_blink_at = 40
+_glance_at = 120
+_glance_dir = 0
+_glance_until = 0
+_wink_until = 0
+_seed = 12345
+
+
+def _rand(n):
+    """0..n-1 from a small LCG; MicroPython ports differ in what `random` offers."""
+    global _seed
+    _seed = (_seed * 1103515245 + 12345) & 0x7FFFFFFF
+    return (_seed >> 16) % n
+
+
+def reset():
+    global _frame, _newest, _zone_prev, _from, _to, _slide_at, _view_at, _eye_y
+    global _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until
+    _frame, _newest, _zone_prev, _from, _to = 0, None, None, None, None
+    _slide_at, _view_at, _eye_y = -SLIDE_F, 0, 1.0
+    _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until = 40, 120, 0, 0, 0
+
+
 def setup():
     pyxel.set_palette(PALETTE, 0)
+    global _see_through
+    _see_through = None
     set_see_through(SEE_THROUGH)
+    reset()
 
 
 def _veil(x, y, w, h):
     """Dim what is already drawn in the box to the see-through level, so the bars stay visible."""
     for yy in range(max(0, y), min(H, y + h)):
-        for xx in range(max(0, x), min(W, x + w)):
+        for xx in range(max(GRAPH_X, x), min(W, x + w)):
             c = pyxel.pget(xx, yy)
             if c != BG and c < SHADE:
                 pyxel.pset(xx, yy, SHADE + c)
@@ -130,36 +219,72 @@ def trend(readings):
     return 0
 
 
-def _face(x, mood, direction, col):
-    eye_row = 1 - direction
-    pyxel.pset(x + 1, eye_row, col)
-    pyxel.pset(x + 3, eye_row, col)
-    for r, row in enumerate(MOUTHS[mood]):
+def _eyes_state(stale):
+    """open | blink | sleep | wink, and the sideways glance (-1, 0, 1)."""
+    global _blink_at, _glance_at, _glance_dir, _glance_until
+    if stale:
+        return "sleep", 0
+    if _frame < _wink_until:
+        return "wink", 0
+    if _frame >= _blink_at + 2:
+        _blink_at = _frame + 30 + _rand(50)          # every 3-8 s
+    if _frame >= _glance_at:
+        _glance_dir = 1 if _rand(2) else -1
+        _glance_until = _frame + 8 + _rand(8)
+        _glance_at = _frame + 80 + _rand(120)        # every 8-20 s
+    glance = _glance_dir if _frame < _glance_until else 0
+    if _blink_at <= _frame < _blink_at + 2:
+        return "blink", glance
+    return "open", glance
+
+
+def _face(x, mood, direction, col, eyes, glance):
+    global _eye_y
+    target = 1 - direction
+    _eye_y += max(-0.25, min(0.25, target - _eye_y))   # glide a row in 4 frames
+    row = int(_eye_y + 0.5)
+    if eyes == "sleep":
+        for dx in (0, 1, 3, 4):
+            pyxel.pset(x + dx, 2, col)
+    elif eyes == "wink":
+        pyxel.pset(x + 1, row, col)
+        pyxel.pset(x + 3, row, col)
+        pyxel.pset(x + 4, row, col)
+    elif eyes == "open":
+        pyxel.pset(x + 1 + glance, row, col)
+        pyxel.pset(x + 3 + glance, row, col)
+    for r, line in enumerate(MOUTHS[mood]):
         for c in range(FACE_W):
-            if row[c] == "1":
+            if line[c] == "1":
                 pyxel.pset(x + c, 4 + r, col)
 
 
-def _text_width(s):
+def _glyph(x, y, rows, col, sx=1, sy=1):
+    for r in range(len(rows)):
+        line = rows[r]
+        for c in range(len(line)):
+            if line[c] == "1":
+                for yy in range(sy):
+                    for xx in range(sx):
+                        pyxel.pset(x + c * sx + xx, y + r * sy + yy, col)
+
+
+def _text_width(s, sx=1):
     w = 0
     for ch in s:
         g = FONT.get(ch)
-        w += (len(g[0]) if g else 3) + 1
+        w += (len(g[0]) if g else 3) * sx + 1
     return w - 1 if s else 0
 
 
-def _text(x, y, s, col):
+def _text(x, y, s, col, sx=1, sy=1):
     for ch in s:
         g = FONT.get(ch)
         if g is None:
-            x += 4
+            x += 3 * sx + 1
             continue
-        for r in range(len(g)):
-            row = g[r]
-            for c in range(len(row)):
-                if row[c] == "1":
-                    pyxel.pset(x + c, y + r, col)
-        x += len(g[0]) + 1
+        _glyph(x, y, g, col, sx, sy)
+        x += len(g[0]) * sx + 1
 
 
 def fmt(mgdl, unit):
@@ -178,19 +303,70 @@ def countdown(progress):
         pyxel.pset(0, H - 1 - i, LIGHT)
 
 
-def draw(readings, stale, low, high, unit, progress=None):
-    """readings: [(epoch_ms, mg_dl)] oldest first. stale: the newest reading is older than
-    STALE_MIN minutes, or its age is unknown; the face, number and newest bar then turn grey.
-    progress: how far the wait for the next Dexcom fetch has come, 0..1, or None.
-    Draws into the frame; the main loop (pyxel.run) puts it on the screen."""
-    pyxel.cls(BG)
-    countdown(progress)
+# ---------------------------------------------------------------- frame logic
+def _shown():
+    """The column values on screen this frame, part-way through a slide."""
+    if _to is None:
+        return []
+    t = min(1.0, (_frame - _slide_at) / SLIDE_F)
+    e = 1 - (1 - t) * (1 - t)                         # ease out
+    out = []
+    for c in range(len(_to)):
+        b = _to[c]
+        if b is None:
+            out.append(None)
+            continue
+        a = _from[c] if _from is not None and _from[c] is not None else Y_LO
+        out.append(a + (b - a) * e)
+    return out
 
-    # Every column, the newest included, is a dim bar with a bright top point. The newest is not
-    # drawn brighter: a full-height bright bar at the right edge reads as a sudden drop, and an
-    # unfilled one looks broken. Only its top point turns grey when the data is stale.
-    n = W - GRAPH_X
-    cols = _columns([v for _, v in readings], n)
+
+def _track(readings, stale, low, high):
+    """Notice a new reading: start the slide, and the wink when it brings glucose into range."""
+    global _newest, _zone_prev, _from, _to, _slide_at, _view_at, _wink_until
+    cols = _columns([v for _, v in readings], W - GRAPH_X)
+    newest = readings[-1][0] if readings else None
+    if newest != _newest:
+        if _newest is None:
+            _from = None                                # first graph: every bar grows
+        else:
+            _from = _shown()
+            if _from:
+                _from[-1] = None                        # the newest bar grows from the bottom
+        _slide_at = _frame
+        _view_at = _frame                               # show the graph while it moves
+        if readings:
+            z = _zone(readings[-1][1], low, high)
+            if _zone_prev not in (None, "inrange") and z == "inrange" and not stale:
+                _wink_until = _frame + WINK_F
+            _zone_prev = z
+        _newest = newest
+    _to = cols
+
+
+def view():
+    """graph | big | tir, cycling: graph 30 s, number 4 s, graph 30 s, time in range 4 s."""
+    pos = (_frame - _view_at) % (2 * (GRAPH_F + VIEW_F))
+    if pos < GRAPH_F:
+        return "graph"
+    if pos < GRAPH_F + VIEW_F:
+        return "big"
+    if pos < 2 * GRAPH_F + VIEW_F:
+        return "graph"
+    return "tir"
+
+
+def _breathe(z, stale):
+    if stale:
+        return
+    k = 0.6 + 0.4 * (0.5 + 0.5 * math.cos(2 * math.pi * _frame / BREATH_F))
+    rgb = _mix(BASE[BG], BASE[_full(z)], k)
+    pyxel.set_palette([rgb], PULSE)
+    pyxel.set_palette([_shaded(rgb, _see_through)], SHADE + PULSE)
+
+
+def _bars(cols, stale, low, high):
+    n = len(cols)
     for c in range(n):
         v = cols[c]
         if v is None:
@@ -198,26 +374,98 @@ def draw(readings, stale, low, high, unit, progress=None):
         x = GRAPH_X + c
         top = _row(v)
         z = _zone(v, low, high)
-        if top < H - 1:
-            pyxel.line(x, top + 1, x, H - 1, _dim(z))
-        pyxel.pset(x, top, GRAY if (stale and c == n - 1) else _full(z))
+        base = GRAD + ZONES.index(z) * GRAD_STEPS
+        span = H - 1 - top
+        for y in range(top + 1, H):
+            k = (H - 1 - y) * GRAD_STEPS // span      # 0 at the bottom, brighter upward
+            pyxel.pset(x, y, base + min(k, GRAD_STEPS - 1))
+        if c == n - 1:
+            _breathe(z, stale)
+            pyxel.pset(x, top, GRAY if stale else PULSE)
+        else:
+            pyxel.pset(x, top, _full(z))
 
+
+def _now(readings, stale, low, high, unit):
+    """Text, text colour, face colour, mood and trend for the newest value."""
     cur = readings[-1][1] if readings else None
     txt = "--" if cur is None else fmt(cur, unit)
     if stale or cur is None:
-        col = face_col = GRAY
-        mood, direction = "flat", 0
-    else:
-        z = _zone(cur, low, high)
-        col = 2 if z == "low" else (6 if z == "high" else WHITE)
-        face_col = _full(z)
-        mood = "frown" if z == "low" else ("flat" if z == "high" else "smile")
-        direction = trend(readings)
+        return txt, GRAY, GRAY, "flat", 0
+    z = _zone(cur, low, high)
+    col = 2 if z == "low" else (6 if z == "high" else WHITE)
+    mood = "frown" if z == "low" else ("flat" if z == "high" else "smile")
+    return txt, col, _full(z), mood, trend(readings)
+
+
+def _draw_graph(readings, stale, low, high, unit):
+    _bars(_shown(), stale, low, high)
+    txt, col, face_col, mood, direction = _now(readings, stale, low, high, unit)
+    eyes, glance = _eyes_state(stale)
+    if eyes == "wink":
+        mood = "smile"
     width = FACE_W + 2 + _text_width(txt)
     x = GRAPH_X + (W - GRAPH_X - width) // 2
     _veil(x - 1, 0, width + 2, 7)   # the graph shows through, dimmed, behind face and number
-    _face(x, mood, direction, face_col)
+    _face(x, mood, direction, face_col, eyes, glance)
     _text(x + FACE_W + 2, 1, txt, col)
+    if eyes == "sleep":
+        # a small "z" drifts up beside the face, one row every 4 frames
+        zx = max(GRAPH_X, x - 5)
+        zy = 6 - (_frame % 32) // 4
+        _veil(zx, zy, 3, 3)
+        _glyph(zx, zy, ZZZ, GRAY)
+    elif eyes == "wink" and _frame % 2 == 0:
+        for _ in range(3):
+            sx = x - 2 + _rand(width + 4)
+            sy = _rand(8)
+            if pyxel.pget(sx, sy) in (BG,) or pyxel.pget(sx, sy) >= SHADE:
+                pyxel.pset(sx, sy, WHITE if _rand(2) else AMBER)
+
+
+def _draw_big(readings, stale, low, high, unit):
+    txt, col, face_col, _, direction = _now(readings, stale, low, high, unit)
+    arrow = None if stale or not readings else ARROWS[direction]
+    width = _text_width(txt, 2) + (7 if arrow else 0)
+    x = GRAPH_X + (W - GRAPH_X - width) // 2
+    _text(x, 1, txt, col, 2, 3)
+    if arrow:
+        _glyph(x + width - 5, 5, arrow, face_col)
+
+
+def _draw_tir(readings, low, high):
+    vals = [v for _, v in readings]
+    n = len(vals)
+    lo = len([v for v in vals if v < low])
+    hi = len([v for v in vals if v > high])
+    pct = int(round(100.0 * (n - lo - hi) / n))
+    txt = "%d%%" % pct
+    _text(GRAPH_X + (W - GRAPH_X - _text_width(txt, 2)) // 2, 1, txt, WHITE, 2, 2)
+    span = W - GRAPH_X
+    lo_px = int(round(span * lo / n))
+    hi_px = int(round(span * hi / n))
+    for i in range(span):
+        c = RED if i < lo_px else (6 if i >= span - hi_px else 4)
+        pyxel.line(GRAPH_X + i, 13, GRAPH_X + i, H - 1, c)
+
+
+def draw(readings, stale, low, high, unit, progress=None):
+    """readings: [(epoch_ms, mg_dl)] oldest first. stale: the newest reading is older than
+    STALE_MIN minutes, or its age is unknown; the face, number and newest bar then turn grey.
+    progress: how far the wait for the next Dexcom fetch has come, 0..1, or None.
+    Call once per frame; draws into the frame and the main loop puts it on the screen."""
+    global _frame
+    _frame += 1
+    _track(readings, stale, low, high)
+    pyxel.cls(BG)
+    countdown(progress)
+    v = view() if readings else "graph"
+    if v == "big":
+        _draw_big(readings, stale, low, high, unit)
+    elif v == "tir":
+        _draw_tir(readings, low, high)
+    else:
+        _draw_graph(readings, stale, low, high, unit)
 
 
 def message(text, col=AMBER):
