@@ -1,8 +1,14 @@
 {
-  "name": "glukosmugg-mug-app",
+  "name": "glukosmugg",
   "private": true,
   "type": "module",
   "dependencies": {
     "@jeejio-bubble/bot": "0.1.9"
+  },
+  "description": "Dexcom glucose graph fetched and drawn on the PixelMug S1 itself",
+  "license": "MIT",
+  "scripts": {
+    "upload-mps": "node scripts/upload-mps.mjs",
+    "publish-settings": "scripts/publish-settings-page.sh"
   }
 }

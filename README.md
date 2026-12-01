@@ -1,6 +1,8 @@
-# GlukosMugg on the mug (PixelMug S1 Pro / Lite)
+# GlukosMugg
 
-The glucose graph, fetched and drawn **on the mug itself**. The mug logs in to Dexcom Share,
+Your Dexcom glucose graph on a PixelMug S1 Pro or S1 Lite, fetched and drawn by the mug itself.
+
+The mug logs in to Dexcom Share,
 reads the last 6 hours once per sensor reading (every 5 minutes, 20 s after the
 next reading is due) and draws a 32×16 graph: one bar per column, and at the top a small face
 and the current value. The face's colour and mouth show where the value is (green smile in
@@ -90,6 +92,32 @@ while a phone is connected over Bluetooth the mug pauses its Dexcom checks.
 
 The mug holds one MPS at a time, so installing another app replaces GlukosMugg.
 
+## Use your own MPS ID and settings page
+
+Out of the box the bot and the settings page point at the author's uploaded package (MPS ID
+`8808590337`) and the settings page on GitHub Pages, so a cloned copy works without any setup
+beyond a bot token. To run your own copy end to end:
+
+1. Register an MPS with BubbleBot `/newMPS` and upload `mpy/` with
+   `GLUKOSMUGG_MPS_ID=<your id> npm run upload-mps`.
+2. Publish the settings page from your fork: `npm run publish-settings` (needs a GitHub remote
+   named `origin`; turn on GitHub Pages for the `gh-pages` branch).
+3. Start the bot with `GLUKOSMUGG_MPS_ID=<your id>` and
+   `GLUKOSMUGG_SETTINGS_URL=https://<you>.github.io/<repo>/settings/`.
+
+## Project layout
+
+```
+bot/index.js                  Bubble bot: /bindPixelMug, /installMPY, /settings (en, sv, zh-CN)
+mpy/__main__.py               main loop, BLE settings service, Dexcom polling
+mpy/dexcom.py                 Dexcom Share client (MicroPython)
+mpy/graph.py                  32×16 graph, face and number
+mpy/mps.json                  MPS manifest (name, version)
+webapp/                       settings page (Vite), served from GitHub Pages
+scripts/upload-mps.mjs        package mpy/ and upload it to an MPS ID
+scripts/publish-settings-page.sh  build webapp/ and publish it to gh-pages
+```
+
 ## Check on a computer
 
 The Python files run under CPython with stand-ins for `micropyxel`, `requests` and
@@ -128,5 +156,5 @@ page's "Remove the login from the mug") before giving the mug away.
 Dexcom Share are trademarks of Dexcom, Inc. The mug uses the Dexcom Share service, which can change
 or stop working at any time. PixelMug is a product of Jeejio.
 
-**No warranty.** Provided as is under the MIT License (see the repository's `LICENSE`), without
+**No warranty.** Provided as is under the MIT License (see `LICENSE`), without
 warranty of any kind. Use at your own risk.

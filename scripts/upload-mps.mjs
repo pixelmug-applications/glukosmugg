@@ -6,7 +6,7 @@
 //   node scripts/upload-mps.mjs --dry-run  # only build the package, to <name>-<version>.mps here
 //
 // The MPS secret key (from BubbleBot /newMPS or /myMPS) is read from GLUKOSMUGG_MPS_KEY, else
-// from mug-app/.mps-key (git-ignored), else asked for with hidden input. It is never printed.
+// from .mps-key (git-ignored), else asked for with hidden input. It is never printed.
 // Bump "version" in mpy/mps.json before each new upload.
 //
 // The package format follows PixelMug Studio's mps-package.mjs (MIT): an uncompressed zip whose
@@ -73,7 +73,7 @@ async function secretKey() {
   let raw;
   if (process.env.GLUKOSMUGG_MPS_KEY) raw = process.env.GLUKOSMUGG_MPS_KEY;
   else if (existsSync(keyFile)) raw = await readFile(keyFile, 'utf8');
-  else if (!process.stdin.isTTY) throw new Error('No MPS key: set GLUKOSMUGG_MPS_KEY or create mug-app/.mps-key');
+  else if (!process.stdin.isTTY) throw new Error('No MPS key: set GLUKOSMUGG_MPS_KEY or create .mps-key');
   else raw = await hiddenPrompt('MPS secret key from BubbleBot (hidden; paste it, then press Enter twice): ');
   // Bubble copies the whole BubbleBot message ("MPS Created Successfully! Name: … ID: … Secret
   // Key: …"), wraps the key over two lines, and terminals add bracketed-paste markers: keep only

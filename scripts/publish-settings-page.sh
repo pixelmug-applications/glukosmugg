@@ -26,5 +26,7 @@ if git -C "$work" diff --cached --quiet; then
 else
   git -C "$work" commit -qm "Publish GlukosMugg settings page"
   git -C "$work" push -q origin gh-pages
-  echo "published: https://tommyeneroth.github.io/pixelmug-glucose-bot/settings/"
+  remote="$(git -C "$repo" remote get-url origin)"
+  slug="$(printf '%s' "$remote" | sed -E 's#(\.git)?$##; s#.*[:/]([^/]+)/([^/]+)$#\1/\2#')"
+  echo "published to gh-pages: https://$(printf '%s' "${slug%%/*}" | tr 'A-Z' 'a-z').github.io/${slug#*/}/settings/"
 fi
