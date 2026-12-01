@@ -105,7 +105,7 @@ def draw(readings, now_ms, low, high, unit):
     pyxel.rect(0, min(r_hi, r_lo), W, abs(r_lo - r_hi) + 1, BAND)
 
     cols = _columns([v for _, v in readings])
-    for c in range(W):
+    for c in range(W - 1):
         v = cols[c]
         if v is None:
             continue
@@ -115,11 +115,12 @@ def draw(readings, now_ms, low, high, unit):
             pyxel.line(c, top + 1, c, H - 1, _dim(z))
         pyxel.pset(c, top, _full(z))
 
+    # The newest column is only its top point, not a filled bar: a full-height bright bar at the
+    # right edge reads as a sudden drop, the one shape a glucose graph should never fake.
     stale = bool(readings) and now_ms is not None and (now_ms - readings[-1][0]) / 60000 > STALE_MIN
     last = cols[W - 1]
     if last is not None:
-        top = _row(last)
-        pyxel.line(W - 1, top, W - 1, H - 1, GRAY if stale else _full(_zone(last, low, high)))
+        pyxel.pset(W - 1, _row(last), GRAY if stale else _full(_zone(last, low, high)))
 
     cur = readings[-1][1] if readings else None
     txt = "--" if cur is None else fmt(cur, unit)
