@@ -79,7 +79,7 @@ async function secretKey() {
   // Key: …"), wraps the key over two lines, and terminals add bracketed-paste markers: keep only
   // what follows "Secret Key:" and the characters a key can contain. Only its length is shown.
   let text = raw.replace(/\x1b\[20[01]~/g, '');
-  const label = text.match(/secret\s*key\s*[:：]/i);
+  const label = text.match(/(?:secret\s*)?key\s*[:：]/i);
   if (label) text = text.slice(label.index + label[0].length);
   const key = text.replace(/[^A-Za-z0-9_-]/g, '');
   console.log(`Key: ${key.length} characters (BubbleBot shows about 40, split over two lines).`);
