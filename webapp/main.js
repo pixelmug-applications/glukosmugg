@@ -228,14 +228,43 @@ function setConnected(on) {
   if (!on) mugLine.textContent = t('notConnected');
 }
 
+
+// ------------------------------------------------------------------ the mug
+// Asking which mug is bound goes through the bot (system.getDevices). Device calls and Bluetooth
+// only need the binding's slot ID, so the page also takes it from its link (?slot=, added by the
+// bot) or from the last successful lookup. That way Install/start and Connect work while no bot
+// is running at all.
+const DEVICE_KEY = 'glukosmugg.device';
+function rememberedDevice() {
+  const slot = params.get('slot');
+  if (slot) return { slotId: slot, talId: 'PixelMugS1', name: 'PixelMug' };
+  try { return JSON.parse(localStorage.getItem(DEVICE_KEY) || 'null'); } catch { return null; }
+}
+async function findMug() {
+  webapp ||= new BubbleWebApp();
+  try {
+    const devices = await webapp.getDevices({ timeoutMillis: 6000, timeout: 6000 });
+    const device = devices[0];
+    if (device) {
+      try {
+        localStorage.setItem(DEVICE_KEY, JSON.stringify({
+          slotId: device.slotId || device.raw?.slot?.id, talId: device.talId, name: device.name,
+        }));
+      } catch { /* storage may be unavailable */ }
+      return device;
+    }
+  } catch { /* no bot running: fall back below */ }
+  const known = rememberedDevice();
+  if (known?.slotId) return known;
+  throw new Error(t('noDevice'));
+}
+
 // ------------------------------------------------------------------ connect
 connectBtn.onclick = async () => {
   connectBtn.disabled = true;
   say(t('connecting'));
   try {
-    webapp ||= new BubbleWebApp();
-    const [device] = await webapp.getDevices();
-    if (!device) throw new Error(t('noDevice'));
+    const device = await findMug();
     client?.close();
     client = new BleAppClient(webapp.ble, { appId: APP_ID });
     client.on('state', render);
@@ -274,9 +303,7 @@ installBtn.onclick = async () => {
   say(t('installing'));
   try {
     if (!mpsId || !mpsVersion) throw new Error(t('noMps'));
-    webapp ||= new BubbleWebApp();
-    const [device] = await webapp.getDevices();
-    if (!device) throw new Error(t('noDevice'));
+    const device = await findMug();
     const response = await webapp.callDevice(device, {
       method: 'talMpyExecOneScript',
       params: { id: mpsId, version: mpsVersion },

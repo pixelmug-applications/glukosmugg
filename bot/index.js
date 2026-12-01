@@ -159,8 +159,18 @@ bot.on('message:text', async (ctx) => {
   }
 
   if (command === '/settings') {
+    // The mug's binding slot goes into the link, so the page can install/start the app and
+    // connect over Bluetooth later even when this bot is not running.
+    const link = new URL(settingsUrl);
+    try {
+      const [device] = await bot.getBoundDevices(ctx);
+      const slot = device?.slotId || device?.raw?.slot?.id;
+      if (slot) link.searchParams.set('slot', String(slot));
+    } catch (error) {
+      console.error('could not look up the bound mug:', error.message);
+    }
     await ctx.sendKeyboard(text(locale, 'settings'),
-      new InlineKeyboard().url(text(locale, 'settingsButton'), settingsUrl.toString()));
+      new InlineKeyboard().url(text(locale, 'settingsButton'), link.toString()));
     return;
   }
 
