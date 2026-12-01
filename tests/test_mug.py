@@ -126,6 +126,17 @@ class MugTest(unittest.TestCase):
         self.assertFalse(os.path.exists("settings.json"))
         self.assertEqual(self.m["read_state"]()["status"], "setup")
 
+    def test_state_stays_small_enough_for_bluetooth(self):
+        # 1.4.0 first sent a 283-byte state and the page's connection dropped at once
+        self.assertLessEqual(len(json.dumps(self.m["read_state"]())), self.m["STATE_MAX"])
+        self.login(username="a.rather.long.name@example-mail.com", night=False,
+                   nightStart=1439, nightEnd=1439, nightBright=100, seeThrough=100,
+                   tz={"std": -600, "dst": -540, "rule": "us"}, low=199, high=400, unit="mgdl")
+        self.m["status"] = "error"
+        self.m["readings"][:] = [(NOW - 999 * MINUTE, 399)]
+        state = self.m["read_state"]()
+        self.assertLessEqual(len(json.dumps(state)), self.m["STATE_MAX"], json.dumps(state))
+
     # ------------------------------------------------------------ validation
     def test_invalid_settings_are_rejected_and_nothing_changes(self):
         self.login()
@@ -311,6 +322,114 @@ class MugTest(unittest.TestCase):
         self.assertEqual(graph.view(), "tir")
         bar = [micropyxel.frame[15 * 32 + x] for x in range(1, 32)]
         self.assertEqual((bar.count(graph.RED), bar.count(4), bar.count(6)), (3, 25, 3))
+
+    # ------------------------------------------------------------ critter, sunglasses, night
+    def test_critter_walks_along_the_curve_and_comes_back_later(self):
+        graph = self.m["graph"]
+        readings = self.series(120)
+        self.frames(readings, 20 * graph.FPS)                     # first walk ~20 s after start
+        seen = set()
+        for _ in range(400):
+            self.frames(readings, 1)
+            if graph._walk_x is None and seen:
+                break
+            if graph._walk_x is not None:
+                seen.add(int(graph._walk_x))
+                if graph.view() == "graph":
+                    self.assertIn(graph.PINK, micropyxel.frame)
+        self.assertLessEqual(min(seen), 1)                        # from the left edge
+        self.assertGreaterEqual(max(seen), 29)                    # across the whole graph
+        self.assertIsNone(graph._walk_x)
+        self.assertGreaterEqual(graph._walk_at - graph._frame, graph.WALK_EVERY[0])
+
+    def test_no_walk_at_night_or_when_stale(self):
+        graph = self.m["graph"]
+        for kwargs in ({"stale": True}, {"night": 1.0}):
+            graph.reset()
+            for _ in range(60 * graph.FPS):
+                graph.draw(self.series(120), kwargs.get("stale", False), 70, 180, "mmol",
+                           None, kwargs.get("night", 0.0))
+            self.assertIsNone(graph._walk_x, kwargs)
+
+    def test_sunglasses_after_two_hours_in_range(self):
+        graph = self.m["graph"]
+        readings = [(NOW - (71 - i) * 5 * MINUTE, 200 if i < 48 else 120) for i in range(72)]
+        self.frames(readings, 2)
+        self.assertLess(graph.in_range_minutes(readings, 70, 180), 120)
+        self.assertEqual(graph._eyes_state(False)[0] == "shades", False)
+        readings = readings[1:] + [(NOW + 5 * MINUTE, 125)]       # now 2 h in range
+        self.assertGreaterEqual(graph.in_range_minutes(readings, 70, 180), 120)
+        self.frames(readings, 1)
+        self.assertEqual(graph._eyes_state(False)[0], "shades")
+        self.frames(readings, graph.SHADES_F)
+        self.assertNotEqual(graph._eyes_state(False)[0], "shades")
+
+    def test_night_dims_the_display_and_wakes_in_the_morning(self):
+        graph = self.m["graph"]
+        readings = self.series(120)
+        graph.draw(readings, False, 70, 180, "mmol", None, 1.0)
+        self.assertEqual(graph._bright, 40)
+        self.assertEqual(micropyxel.palette[graph.WHITE], graph._shaded(graph.PALETTE[graph.WHITE], 40))
+        states = set()
+        for _ in range(130 * graph.FPS):
+            graph.draw(readings, False, 70, 180, "mmol", None, 1.0)
+            states.add(graph._eyes_state(False)[0])
+        self.assertIn("yawn", states)
+        graph.draw(readings, False, 70, 180, "mmol", None, 0.4)   # morning ramp passes 0.5
+        self.assertEqual(graph._eyes_state(False)[0], "wake")
+        graph.draw(readings, False, 70, 180, "mmol", None, 0.0)
+        self.assertEqual(graph._bright, 100)
+
+    def test_local_time_follows_summer_time(self):
+        clock = self.m["clock"]
+        se = {"std": 60, "dst": 120, "rule": "eu"}
+        ny = {"std": -300, "dst": -240, "rule": "us"}
+        def utc(y, mo, d, h, mi=0):
+            return (clock.days_from_civil(y, mo, d) * 86400 + h * 3600 + mi * 60) * 1000
+        self.assertEqual(clock.civil_from_days(clock.days_from_civil(2026, 12, 1)), (2026, 12, 1))
+        self.assertEqual(clock.local_minutes(utc(2026, 12, 1, 12), se), 13 * 60)
+        self.assertEqual(clock.local_minutes(utc(2026, 7, 1, 12), se), 14 * 60)
+        self.assertEqual(clock.local_minutes(utc(2026, 3, 29, 0, 59), se), 1 * 60 + 59)   # before the switch
+        self.assertEqual(clock.local_minutes(utc(2026, 3, 29, 1, 0), se), 3 * 60)         # 02:00 -> 03:00
+        self.assertEqual(clock.local_minutes(utc(2026, 10, 25, 1, 0), se), 2 * 60)        # back to CET
+        self.assertEqual(clock.local_minutes(utc(2026, 3, 8, 7, 0), ny), 3 * 60)          # EDT from 2 am
+        self.assertEqual(clock.local_minutes(utc(2026, 11, 1, 6, 0), ny), 1 * 60)         # EST from 2 am
+        self.assertEqual(clock.local_minutes(utc(2026, 12, 1, 12), {"std": 540, "dst": 540, "rule": "none"}), 21 * 60)
+        self.assertEqual([clock.night_level(m) for m in (12 * 60, 21 * 60 + 45, 22 * 60, 3 * 60, 7 * 60 + 15)],
+                         [0.0, 0.0, 1.0, 1.0, 0.0])
+        self.assertAlmostEqual(clock.night_level(21 * 60 + 52.5), 0.5)
+        # chosen hours, over midnight and within one day; start == end means no night
+        late = (23 * 60 + 30, 6 * 60)
+        self.assertEqual([clock.night_level(m, *late) for m in (22 * 60 + 30, 23 * 60 + 30, 2 * 60, 6 * 60 + 15, 12 * 60)],
+                         [0.0, 1.0, 1.0, 0.0, 0.0])
+        self.assertAlmostEqual(clock.night_level(6 * 60 + 6, *late), 0.6)
+        self.assertEqual([clock.night_level(m, 13 * 60, 14 * 60) for m in (13 * 60 + 30, 15 * 60, 2 * 60)], [1.0, 0.0, 0.0])
+        self.assertEqual(clock.night_level(3 * 60, 22 * 60, 22 * 60), 0.0)
+
+    def test_night_mode_settings(self):
+        self.login(night=False, tz={"std": 60, "dst": 120, "rule": "eu"},
+                   nightStart=23 * 60 + 30, nightEnd=6 * 60, nightBright=10)
+        with open("settings.json") as f:
+            saved = json.load(f)
+        self.assertEqual((saved["night"], saved["tz"]), (False, {"std": 60, "dst": 120, "rule": "eu"}))
+        self.assertEqual(self.m["night_level"](), 0.0)
+        self.send({"night": True})                                 # tz and hours kept
+        day0 = self.m["clock"].days_from_civil(2026, 12, 1) * 86400
+        CLOCK["now"] = day0 + 22 * 3600                            # 23:00 CET: not yet night
+        self.assertEqual(self.m["night_level"](), 0.0)
+        CLOCK["now"] = day0 + 23 * 3600                            # 00:00 CET
+        self.assertEqual(self.m["night_level"](), 1.0)
+        self.assertEqual(self.m["local_minutes"](), 0)
+        self.assertEqual(self.m["read_state"]()["night"], [True, 23 * 60 + 30, 6 * 60, 10])
+        graph = self.m["graph"]
+        graph.draw(self.series(120), False, 70, 180, "mmol", None, self.m["night_level"]())
+        self.assertEqual(graph._bright, 10)                        # the chosen night brightness
+        for bad in ({"night": "yes"}, {"tz": {"std": 60, "dst": 120, "rule": "mars"}},
+                    {"tz": {"std": 9999, "dst": 120, "rule": "eu"}}, {"nightStart": 1440},
+                    {"nightEnd": -1}, {"nightBright": 101}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self.send(bad)
 
 
 if __name__ == "__main__":

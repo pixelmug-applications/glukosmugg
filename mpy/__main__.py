@@ -16,6 +16,7 @@ import time
 import micropyxel as pyxel
 from maopaoBleApp import BleAppService
 
+import clock
 import dexcom
 import graph
 
@@ -78,6 +79,7 @@ def use_settings(value):
     settings = value
     last_ok = None
     graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
+    graph.set_night_brightness((value or {}).get("nightBright", graph.NIGHT_BRIGHT))
     readings = []
     failures = 0
     next_fetch = None
@@ -126,12 +128,27 @@ def apply_settings(path, meta):
     if unit not in ("mmol", "mgdl"):
         raise ValueError("unit must be mmol or mgdl")
     see = _number(incoming.get("seeThrough", old.get("seeThrough", graph.SEE_THROUGH)), "seeThrough", 0, 100)
+    night = incoming.get("night", old.get("night", True))
+    if night not in (True, False):
+        raise ValueError("night must be true or false")
+    night_start = int(_number(incoming.get("nightStart", old.get("nightStart", clock.NIGHT_START)), "nightStart", 0, 1439))
+    night_end = int(_number(incoming.get("nightEnd", old.get("nightEnd", clock.NIGHT_END)), "nightEnd", 0, 1439))
+    night_bright = int(_number(incoming.get("nightBright", old.get("nightBright", graph.NIGHT_BRIGHT)), "nightBright", 0, 100))
+    tz = incoming.get("tz", old.get("tz"))
+    if tz is not None:
+        if not isinstance(tz, dict) or tz.get("rule") not in ("eu", "us", "none"):
+            raise ValueError("tz must have rule eu, us or none")
+        tz = {"std": int(_number(tz.get("std"), "tz.std", -720, 840)),
+              "dst": int(_number(tz.get("dst"), "tz.dst", -720, 840)), "rule": tz["rule"]}
     low = _number(incoming.get("low", old.get("low", 70)), "low", 40, 200)
     high = _number(incoming.get("high", old.get("high", 180)), "high", 80, 400)
     if low >= high:
         raise ValueError("low must be below high")
     value = {"username": username, "password": password, "region": region,
-             "unit": unit, "low": low, "high": high, "seeThrough": int(see)}
+             "unit": unit, "low": low, "high": high, "seeThrough": int(see), "night": night,
+             "nightStart": night_start, "nightEnd": night_end, "nightBright": night_bright}
+    if tz is not None:
+        value["tz"] = tz
     save_settings(value)
     use_settings(value)
     fetch_now = True
@@ -165,6 +182,26 @@ def age_minutes():
     return time.ticks_diff(time.ticks_ms(), last_ok) / 60000
 
 
+def local_minutes():
+    """Minutes since local midnight, or None without a synced clock or a time zone."""
+    tz = (settings or {}).get("tz")
+    now = now_ms()
+    if tz is None or now is None:
+        return None
+    return clock.local_minutes(now, tz)
+
+
+def night_level():
+    """0 by day .. 1 at night while night mode is on (its hours in local time, 15-minute ramps)."""
+    s = settings or {}
+    if not s.get("night", True):
+        return 0.0
+    minutes = local_minutes()
+    if minutes is None:
+        return 0.0
+    return clock.night_level(minutes, s.get("nightStart", clock.NIGHT_START), s.get("nightEnd", clock.NIGHT_END))
+
+
 def is_stale():
     """True when the newest reading is too old to trust, or its age cannot be told at all."""
     if not readings:
@@ -173,7 +210,12 @@ def is_stale():
     return age is None or age > graph.STALE_MIN
 
 
+STATE_MAX = 230   # bytes of JSON; larger states make the BLE connection drop right after connecting
+
+
 def read_state():
+    """The state the settings page shows. Keep it small (STATE_MAX): only what the page uses,
+    night mode packed as [on, start, end, brightness]. Never the password."""
     value = readings[-1][1] if readings else None
     age = age_minutes()
     age = None if age is None else int(age)
@@ -183,15 +225,15 @@ def read_state():
         "user": masked(s.get("username", "")),
         "region": s.get("region", "eu"),
         "unit": s.get("unit", "mmol"),
-        "low": s.get("low", 70),
-        "high": s.get("high", 180),
+        "low": int(s.get("low", 70)),
+        "high": int(s.get("high", 180)),
         "seeThrough": s.get("seeThrough", graph.SEE_THROUGH),
+        "night": [s.get("night", True), s.get("nightStart", clock.NIGHT_START),
+                  s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT)],
         "status": status,
-        "error": last_error,
         "mgdl": value,
         "ageMin": age,
         "stale": is_stale(),
-        "count": len(readings),
     }
 
 
@@ -282,9 +324,11 @@ def update(rt):
 
 
 def draw(rt):
+    if not (readings and settings):
+        graph.set_night(night_level())        # status words dim at night too
     if readings and settings:
         graph.draw(readings, is_stale(), settings["low"], settings["high"], settings["unit"],
-                   progress())
+                   progress(), night_level())
     elif status == "setup":
         graph.message("SETUP")
     elif status == "auth":

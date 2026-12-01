@@ -53,6 +53,9 @@ const TEXT = {
     mugError: 'The mug reported an error. Try again.',
     seeThrough: 'See-through behind the number',
     seeHint: 'How much of the graph shows behind the face and number: 0 % is a black panel, 100 % no panel.',
+    night: 'Night mode', nightOn: 'On', nightOff: 'Off', nightFrom: 'Night from', nightTo: 'Until',
+    nightBright: 'Brightness at night', nightDark: '0 % (dark)',
+    nightHint: 'At night the mug dims its display to this brightness, and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.',
   },
   sv: {
     eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
@@ -96,6 +99,9 @@ const TEXT = {
     mugError: 'Muggen rapporterade ett fel. Försök igen.',
     seeThrough: 'Genomskinlighet bakom siffran',
     seeHint: 'Hur mycket av kurvan som syns bakom ansiktet och siffran: 0 % är en svart platta, 100 % ingen platta.',
+    night: 'Nattläge', nightOn: 'På', nightOff: 'Av', nightFrom: 'Natt från', nightTo: 'Till',
+    nightBright: 'Ljusstyrka på natten', nightDark: '0 % (mörk)',
+    nightHint: 'På natten dämpar muggen displayen till den här ljusstyrkan, och ansiktet rör sig långsammare och gäspar ibland. Den använder telefonens tidszon, som skickas när du sparar.',
   },
   zh: {
     eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
@@ -139,6 +145,9 @@ const TEXT = {
     mugError: '杯子报告了一个错误，请重试。',
     seeThrough: '数字背景透明度',
     seeHint: '表情和数字后面显示多少曲线：0% 为黑色背景，100% 为无背景。',
+    night: '夜间模式', nightOn: '开启', nightOff: '关闭', nightFrom: '夜间开始', nightTo: '结束',
+    nightBright: '夜间亮度', nightDark: '0%（熄屏）',
+    nightHint: '夜间杯子会把屏幕调到此亮度，表情动作变慢并偶尔打哈欠。使用本手机的时区，保存时发送。',
   },
 };
 // Bubble tells the page its UI language through the JeeWeb bridge; fall back to the phone's.
@@ -223,6 +232,11 @@ function render(state) {
     form.elements.region.value = state.region || 'eu';
     setRange(state.low ?? 70, state.high ?? 180, state.unit || 'mmol');
     form.elements.seeThrough.value = String(Math.round((state.seeThrough ?? 40) / 10) * 10);
+    const [nightOn = true, nightStart = 22 * 60, nightEnd = 7 * 60, nightBright = 40] = Array.isArray(state.night) ? state.night : [];
+    form.elements.night.value = nightOn === false ? 'off' : 'on';
+    form.elements.nightStart.value = hhmm(nightStart);
+    form.elements.nightEnd.value = hhmm(nightEnd);
+    form.elements.nightBright.value = String(Math.round(nightBright / 10) * 10);
     form.dataset.filled = '1';
   }
   if (typeof state.mgdl === 'number') {
@@ -371,6 +385,29 @@ function execCode(response) {
 }
 
 // ------------------------------------------------------------------ save / forget
+// Night hours travel as minutes since local midnight; the form shows them as HH:MM.
+const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+function minutes(value, fallback) {
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(value || ''));
+  return match ? (Number(match[1]) % 24) * 60 + (Number(match[2]) % 60) : fallback;
+}
+
+// The phone's time zone for night mode: standard and summer offsets in minutes east of UTC, and
+// which summer-time rule the mug should apply. Zones outside Europe and North America get a
+// fixed offset (today's), which is right until their clocks change.
+function timeZone() {
+  const year = new Date().getFullYear();
+  const jan = -new Date(year, 0, 1).getTimezoneOffset();
+  const jul = -new Date(year, 6, 1).getTimezoneOffset();
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  const rule = jan === jul ? 'none' : zone.startsWith('Europe/') ? 'eu' : zone.startsWith('America/') ? 'us' : 'none';
+  if (rule === 'none') {
+    const now = -new Date().getTimezoneOffset();
+    return { std: now, dst: now, rule };
+  }
+  return { std: Math.min(jan, jul), dst: Math.max(jan, jul), rule };
+}
+
 form.onsubmit = async (event) => {
   event.preventDefault();
   const data = new FormData(form);
@@ -383,7 +420,14 @@ form.onsubmit = async (event) => {
   if (!(low >= 40 && high <= 400 && low < high)) return say(t('badRange'), 'err');
 
   const seeThrough = Number(data.get('seeThrough'));
-  const settings = { region: String(data.get('region')), unit, low, high, seeThrough };
+  const night = data.get('night') !== 'off';
+  const nightStart = minutes(data.get('nightStart'), 22 * 60);
+  const nightEnd = minutes(data.get('nightEnd'), 7 * 60);
+  const nightBright = Number(data.get('nightBright'));
+  const settings = {
+    region: String(data.get('region')), unit, low, high, seeThrough,
+    night, nightStart, nightEnd, nightBright, tz: timeZone(),
+  };
   if (username) settings.username = username;
   if (password) settings.password = password;
 
