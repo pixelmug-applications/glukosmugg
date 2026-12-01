@@ -3,15 +3,17 @@
 // "settings"). Nothing is stored here and nothing goes through a server.
 import { BubbleWebApp } from '@jeejio-bubble/bot/sdk/WebApp.js';
 import { BleAppClient } from '@jeejio-bubble/bot/sdk/BleAppClient.js';
+import mpsMeta from '../mpy/mps.json';
 
 const APP_ID = 'GlukosMugg';
+const MPS = { id: '8808590337', version: mpsMeta.version };   // BubbleBot /newMPS
 const MGDL_PER_MMOL = 18.0182;
 
 // ------------------------------------------------------------------ text
 const TEXT = {
   en: {
     eyebrow: 'GLUKOSMUGG', title: 'Settings', mug: 'Mug', notConnected: 'Not connected',
-    connect: 'Connect to the mug', reconnect: 'Connect again', install: 'Install app on the mug',
+    connect: 'Connect to the mug', reconnect: 'Connect again', install: 'Install or start the app on the mug',
     dexcom: 'Dexcom Share',
     dexcomHint: 'The login you use in the Dexcom app (the sharing account, not a follower). It is sent over Bluetooth straight to the mug and stored only there.',
     username: 'Username or e-mail', password: 'Password',
@@ -25,7 +27,7 @@ const TEXT = {
     noDevice: 'Bind your mug first: send /bindPixelMug to the bot.',
     disconnected: 'Bluetooth disconnected.',
     notInstalled: 'Could not reach the app on the mug. Tap “Install app on the mug”, wait for SETUP on the mug, then connect.',
-    installing: 'Installing the app on the mug…', installStarted: 'Installing. When the mug shows SETUP, connect.',
+    installing: 'Asking the mug to install or start the app…', installStarted: 'Starting the app on the mug. When it shows SETUP or the graph, connect if you want to change settings.',
     installRunning: 'The app is already running on the mug.', installRejected: 'The mug did not accept the install.',
     noMps: 'This page was opened without install details. Use /settings in the bot chat.',
     stSetup: 'No login yet', stLogin: 'Logging in to Dexcom…', stOk: 'Showing glucose',
@@ -46,7 +48,7 @@ const TEXT = {
   },
   sv: {
     eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
-    connect: 'Anslut till muggen', reconnect: 'Anslut igen', install: 'Installera appen på muggen',
+    connect: 'Anslut till muggen', reconnect: 'Anslut igen', install: 'Installera eller starta appen på muggen',
     dexcom: 'Dexcom Share',
     dexcomHint: 'Inloggningen du använder i Dexcom-appen (kontot som delar, inte en följare). Den skickas via Bluetooth direkt till muggen och sparas bara där.',
     username: 'Användarnamn eller e-post', password: 'Lösenord',
@@ -60,7 +62,7 @@ const TEXT = {
     noDevice: 'Koppla muggen först: skicka /bindPixelMug till boten.',
     disconnected: 'Bluetooth kopplades från.',
     notInstalled: 'Hittar inte appen på muggen. Tryck ”Installera appen på muggen”, vänta tills muggen visar SETUP och anslut sedan.',
-    installing: 'Installerar appen på muggen…', installStarted: 'Installerar. När muggen visar SETUP kan du ansluta.',
+    installing: 'Ber muggen installera eller starta appen…', installStarted: 'Startar appen på muggen. När den visar SETUP eller kurvan kan du ansluta om du vill ändra inställningar.',
     installRunning: 'Appen körs redan på muggen.', installRejected: 'Muggen tog inte emot installationen.',
     noMps: 'Sidan öppnades utan installationsuppgifter. Använd /settings i chatten med boten.',
     stSetup: 'Ingen inloggning ännu', stLogin: 'Loggar in hos Dexcom…', stOk: 'Visar glukos',
@@ -81,7 +83,7 @@ const TEXT = {
   },
   zh: {
     eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
-    connect: '连接杯子', reconnect: '重新连接', install: '在杯子上安装应用',
+    connect: '连接杯子', reconnect: '重新连接', install: '在杯子上安装或启动应用',
     dexcom: 'Dexcom Share',
     dexcomHint: '填写您在 Dexcom 应用中使用的登录信息（分享数据的账号，而非关注者账号）。信息通过蓝牙直接发送到杯子，仅保存在杯子上。',
     username: '用户名或电子邮箱', password: '密码',
@@ -95,7 +97,7 @@ const TEXT = {
     noDevice: '请先绑定杯子：向机器人发送 /bindPixelMug。',
     disconnected: '蓝牙已断开。',
     notInstalled: '未找到杯子上的应用。请点击“在杯子上安装应用”，等杯子显示 SETUP 后再连接。',
-    installing: '正在杯子上安装应用…', installStarted: '正在安装。杯子显示 SETUP 后即可连接。',
+    installing: '正在请求杯子安装或启动应用…', installStarted: '正在杯子上启动应用。杯子显示 SETUP 或曲线后，如需修改设置即可连接。',
     installRunning: '应用已在杯子上运行。', installRejected: '杯子未接受安装请求。',
     noMps: '此页面缺少安装信息。请在机器人聊天中使用 /settings 打开。',
     stSetup: '尚未登录', stLogin: '正在登录 Dexcom…', stOk: '正在显示血糖',
@@ -146,12 +148,12 @@ const keepHint = $('#keep');
 const unitSel = form.elements.unit;
 
 const params = new URLSearchParams(globalThis.location.search);
-const mpsId = params.get('mps_id') || import.meta.env.VITE_MPS_ID || '';
-const mpsVersion = params.get('mps_version') || import.meta.env.VITE_MPS_VERSION || '';
-// In a Studio test run the code is on the mug only because Studio uploaded it; an install
-// from this page goes through the cloud, asks for the non-existent "local-debug" package and
-// stops the running app. Only offer the button for a real, deployed MPS ID.
-if (!mpsId || mpsId === 'local-debug') installBtn.hidden = true;
+// The uploaded MPS package (scripts/upload-mps.mjs). Links from a Studio test run carry the
+// placeholder "local-debug", which does not exist in the cloud, so they fall back to the real one.
+const urlMps = params.get('mps_id');
+const useUrlMps = Boolean(urlMps) && urlMps !== 'local-debug';
+const mpsId = useUrlMps ? urlMps : (import.meta.env.VITE_MPS_ID || MPS.id);
+const mpsVersion = (useUrlMps && params.get('mps_version')) || import.meta.env.VITE_MPS_VERSION || MPS.version;
 
 let webapp;
 let client;

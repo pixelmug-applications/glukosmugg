@@ -7,3 +7,5 @@ webapp/dist/
 # old file-based login, never committed
 mpy/config.json
 mpy/settings.json
+.mps-key
+*.mps

@@ -3,6 +3,7 @@
 // The bot only binds the mug, installs the device code and opens the settings page.
 // The Dexcom login goes from that page straight to the mug over Bluetooth; it never
 // passes through this bot or any server.
+import { readFileSync } from 'node:fs';
 import { BubbleBot, InlineKeyboard } from '@jeejio-bubble/bot/sdk';
 import PixelMugS1 from '@jeejio-bubble/bot/devices/pixelmug-s1';
 
@@ -13,8 +14,13 @@ const bot = new BubbleBot(requiredEnv('BOT_TOKEN'), {
 const mug = new PixelMugS1();
 bot.registerDevices([mug]);
 
-const mpsId = requiredEnv('STUDIO_MPS_ID');
-const mpsVersion = requiredEnv('STUDIO_MPS_VERSION');
+// The MPS package uploaded with scripts/upload-mps.mjs (BubbleBot /newMPS). Studio's own
+// STUDIO_MPS_ID is "local-debug", which only exists inside a Studio run; the settings page needs
+// the real ID so its Install/start button works while the computer is off. In a Studio run,
+// /installMPY is still redirected to Studio's local upload whatever the ID.
+const mpsId = process.env.GLUKOSMUGG_MPS_ID || '8808590337';
+const mpsVersion = process.env.GLUKOSMUGG_MPS_VERSION
+  || JSON.parse(readFileSync(new URL('../mpy/mps.json', import.meta.url), 'utf8')).version;
 // The settings page is served from GitHub Pages (scripts/publish-settings-page.sh), not from
 // the computer: it must open while the computer is off, and Bubble on Android 17 may not reach
 // the local network at all. GLUKOSMUGG_SETTINGS_URL overrides it, e.g. with Studio's local URL.
