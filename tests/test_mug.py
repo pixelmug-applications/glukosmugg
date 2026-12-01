@@ -218,6 +218,35 @@ class MugTest(unittest.TestCase):
         self.assertEqual(micropyxel.palette[graph.SHADE + 4], graph._shaded(green, 70))
         self.assertEqual(self.m["read_state"]()["seeThrough"], 70)
 
+    # ------------------------------------------------------------ countdown bar
+    def column0(self):
+        return [micropyxel.frame[y * 32] for y in range(16)]
+
+    def test_countdown_bar_fills_from_the_bottom(self):
+        graph = self.m["graph"]
+        readings = [(NOW - i * 5 * MINUTE, 120) for i in range(72)][::-1]
+        for progress, lit in ((None, 0), (0.0, 0), (0.5, 8), (1.0, 16)):
+            with self.subTest(progress=progress):
+                graph.draw(readings, False, 70, 180, "mmol", progress)
+                col = self.column0()
+                self.assertEqual(col.count(graph.LIGHT), lit)
+                self.assertEqual(col[16 - lit:], [graph.LIGHT] * lit)     # bottom up
+                self.assertNotIn(graph.LIGHT, micropyxel.frame[1:32])     # only column 0
+
+    def test_countdown_follows_the_wait_for_the_next_fetch(self):
+        self.login()
+        self.assertIsNone(self.m["progress"]())                        # nothing scheduled yet
+        requests.handler = dexcom_ok([120], newest_age_min=1)
+        self.m["fetch"]()
+        wait = self.m["next_fetch"] - CLOCK["ticks"]
+        self.assertEqual(self.m["progress"](), 0.0)
+        CLOCK["ticks"] += wait // 2
+        self.assertAlmostEqual(self.m["progress"](), 0.5, places=2)
+        CLOCK["ticks"] += wait
+        self.assertEqual(self.m["progress"](), 1.0)
+        self.m["on_connect"](None)                                     # polling paused
+        self.assertIsNone(self.m["progress"]())
+
 
 if __name__ == "__main__":
     unittest.main()
