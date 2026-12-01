@@ -45,6 +45,11 @@ const TEXT = {
     safety3: 'Not made by, affiliated with or endorsed by Dexcom, Inc. Dexcom and Dexcom Share are trademarks of Dexcom, Inc. The mug uses the Dexcom Share service, which can change or stop working at any time.',
     safety4: 'Your login is sent over Bluetooth to the mug and stored there unencrypted, and the mug talks directly to Dexcom. This page does not store your login or send it anywhere except the mug. Remove the login before you give the mug away.',
     safety5: 'Provided as is, without warranty. Use at your own risk.',
+    connectFailed: 'Bluetooth connection to the mug failed. Make sure the mug is on and near the phone, then try again.',
+    bleTimeout: 'The mug did not answer over Bluetooth. Try again.',
+    deviceTimeout: 'The mug did not answer. Check that it is on and connected to Wi-Fi, then try again.',
+    openInBubble: 'Open this page from the Open settings button in the bot chat in the Bubble app.',
+    mugError: 'The mug reported an error. Try again.',
   },
   sv: {
     eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
@@ -80,6 +85,11 @@ const TEXT = {
     safety3: 'Inte gjord av, ansluten till eller godkänd av Dexcom, Inc. Dexcom och Dexcom Share är varumärken som tillhör Dexcom, Inc. Muggen använder tjänsten Dexcom Share, som kan ändras eller sluta fungera när som helst.',
     safety4: 'Din inloggning skickas via Bluetooth till muggen och sparas där okrypterad, och muggen pratar direkt med Dexcom. Sidan sparar inte inloggningen och skickar den ingen annanstans än till muggen. Ta bort inloggningen innan du ger bort muggen.',
     safety5: 'Levereras i befintligt skick, utan garantier. Används på egen risk.',
+    connectFailed: 'Bluetooth-anslutningen till muggen misslyckades. Kontrollera att muggen är på och nära telefonen och försök igen.',
+    bleTimeout: 'Muggen svarade inte via Bluetooth. Försök igen.',
+    deviceTimeout: 'Muggen svarade inte. Kontrollera att den är på och ansluten till wifi och försök igen.',
+    openInBubble: 'Öppna sidan med knappen Öppna inställningar i chatten med boten i Bubble-appen.',
+    mugError: 'Muggen rapporterade ett fel. Försök igen.',
   },
   zh: {
     eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
@@ -115,6 +125,11 @@ const TEXT = {
     safety3: '本应用并非由 Dexcom, Inc. 开发，与其无关联，也未获其认可。Dexcom 和 Dexcom Share 是 Dexcom, Inc. 的商标。杯子使用 Dexcom Share 服务，该服务可能随时变更或停止。',
     safety4: '您的登录信息通过蓝牙发送到杯子，并以未加密的形式保存在杯子上；杯子直接与 Dexcom 通信。本页面不会保存您的登录信息，也不会将其发送到杯子以外的任何地方。将杯子转送他人之前，请先删除登录信息。',
     safety5: '本应用按“现状”提供，不作任何担保，使用风险由您自行承担。',
+    connectFailed: '与杯子的蓝牙连接失败。请确认杯子已开机并靠近手机，然后重试。',
+    bleTimeout: '杯子未通过蓝牙响应，请重试。',
+    deviceTimeout: '杯子没有响应。请确认杯子已开机并已连接 Wi-Fi，然后重试。',
+    openInBubble: '请在 Bubble 应用中，通过机器人聊天里的“打开设置”按钮打开此页面。',
+    mugError: '杯子报告了一个错误，请重试。',
   },
 };
 // Bubble tells the page its UI language through the JeeWeb bridge; fall back to the phone's.
@@ -259,6 +274,20 @@ async function findMug() {
   throw new Error(t('noDevice'));
 }
 
+// Errors from the Bubble SDK arrive in English ("BLE disconnected", "Device call timed out: …").
+// Show the page's own text for the ones we know; anything else is passed through.
+function friendly(error) {
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  if (/JeeWeb\.\w+ is not available/.test(message)) return t('openInBubble');
+  if (/BLE (disconnected|closed|idle)/i.test(message)) return t('disconnected');
+  if (/BLE (connect failed|failed)|BLE data error|BLE write failed/i.test(message)) return t('connectFailed');
+  if (/BLE (ready|response) timed out|Empty BLE app response|Stale BLE app response/i.test(message)) return t('bleTimeout');
+  if (/BLE app (mismatch|protocol mismatch|session is not ready)/i.test(message)) return t('notInstalled');
+  if (/Device call timed out|WebApp request timed out/i.test(message)) return t('deviceTimeout');
+  if (/Device RPC (failed|response is missing)/i.test(message)) return t('mugError');
+  return message;
+}
+
 // ------------------------------------------------------------------ connect
 connectBtn.onclick = async () => {
   connectBtn.disabled = true;
@@ -280,7 +309,7 @@ connectBtn.onclick = async () => {
     client.on('connectionState', (event) => {
       if (event.connection === 'disconnected' || event.connection === 'failed') {
         setConnected(false);
-        say(event.message || t('disconnected'), 'err');
+        say(event.connection === 'failed' ? t('connectFailed') : t('disconnected'), 'err');
       }
     });
     try {
@@ -293,7 +322,7 @@ connectBtn.onclick = async () => {
     render(await client.requestSnapshot());
   } catch (error) {
     setConnected(false);
-    say(error instanceof Error ? error.message : String(error), 'err');
+    say(friendly(error), 'err');
   }
 };
 
@@ -313,7 +342,7 @@ installBtn.onclick = async () => {
     else if ([260, 261, 262, 263, 265].includes(code)) say(t('installStarted'));
     else throw new Error(t('installRejected'));
   } catch (error) {
-    say(error instanceof Error ? error.message : String(error), 'err');
+    say(friendly(error), 'err');
   } finally {
     installBtn.disabled = false;
   }
@@ -353,7 +382,7 @@ form.onsubmit = async (event) => {
   } catch (error) {
     awaitingLogin = false;
     saveBtn.disabled = false;
-    say(error instanceof Error ? error.message : String(error), 'err');
+    say(friendly(error), 'err');
   }
 };
 
@@ -366,7 +395,7 @@ forgetBtn.onclick = async () => {
     say(t('forgotten'), 'ok');
     render(await client.requestSnapshot());
   } catch (error) {
-    say(error instanceof Error ? error.message : String(error), 'err');
+    say(friendly(error), 'err');
   }
 };
 
