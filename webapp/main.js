@@ -166,8 +166,11 @@ const params = new URLSearchParams(globalThis.location.search);
 // The uploaded MPS package (scripts/upload-mps.mjs). Links from a Studio test run carry the
 // placeholder "local-debug", which does not exist in the cloud, so they fall back to the real one.
 const urlMps = params.get('mps_id');
-const useUrlMps = Boolean(urlMps) && urlMps !== 'local-debug';
-const mpsId = useUrlMps ? urlMps : (import.meta.env.VITE_MPS_ID || MPS.id);
+// For our own MPS ID the page's built-in version wins, so buttons sent before an upload still
+// fetch the newest package; a link for another MPS ID keeps the version it names.
+const defaultMpsId = import.meta.env.VITE_MPS_ID || MPS.id;
+const useUrlMps = Boolean(urlMps) && urlMps !== 'local-debug' && urlMps !== defaultMpsId;
+const mpsId = useUrlMps ? urlMps : defaultMpsId;
 const mpsVersion = (useUrlMps && params.get('mps_version')) || import.meta.env.VITE_MPS_VERSION || MPS.version;
 
 let webapp;

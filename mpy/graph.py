@@ -35,8 +35,28 @@ FONT = {
 }
 
 
+# Behind the face and number the graph shows through a dark veil: 70 % transparent, so every
+# colour there is drawn at 70 % brightness from a second, shaded copy of the palette.
+SEE_THROUGH = 0.7
+SHADE = len(PALETTE)          # colour i behind the veil is index SHADE + i
+
+
+def _shaded(rgb):
+    r, g, b = (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255
+    return (int(r * SEE_THROUGH) << 16) | (int(g * SEE_THROUGH) << 8) | int(b * SEE_THROUGH)
+
+
 def setup():
-    pyxel.set_palette(PALETTE, 0)
+    pyxel.set_palette(PALETTE + [_shaded(c) for c in PALETTE], 0)
+
+
+def _veil(x, y, w, h):
+    """Darken what is already drawn in the box to 70 %, so the bars stay visible behind text."""
+    for yy in range(max(0, y), min(H, y + h)):
+        for xx in range(max(0, x), min(W, x + w)):
+            c = pyxel.pget(xx, yy)
+            if c != BG and c < SHADE:
+                pyxel.pset(xx, yy, SHADE + c)
 
 
 def _zone(v, low, high):
@@ -167,7 +187,7 @@ def draw(readings, now_ms, low, high, unit):
         direction = trend(readings)
     width = FACE_W + 2 + _text_width(txt)
     x = (W - width) // 2
-    pyxel.rect(x - 1, 0, width + 2, 7, BG)   # keep face and number readable over tall bars
+    _veil(x - 1, 0, width + 2, 7)   # the graph shows through, dimmed, behind face and number
     _face(x, mood, direction, face_col)
     _text(x + FACE_W + 2, 1, txt, col)
 
