@@ -1,0 +1,259 @@
+# GlukosMugg on the mug — fetches Dexcom Share directly on the PixelMug S1 and draws the
+# 6-hour graph with the current value. No phone or computer is needed once it runs.
+#
+# The Dexcom login is set from the Bubble WebApp over Bluetooth (BleAppService "GlukosMugg",
+# config "settings") and kept in settings.json on the mug. It never passes through a server.
+# A reinstall may wipe the file; the mug then shows SETUP until the form is sent again.
+#
+# One loop does everything: BLE is polled every frame; Dexcom is fetched (a blocking HTTPS
+# call of a few seconds) only while no phone is connected, plus one immediate test login
+# right after new settings arrive so the form can say whether they work.
+
+import json
+import os
+import time
+
+import micropyxel as pyxel
+from maopaoBleApp import BleAppService
+
+import dexcom
+import graph
+
+APP_ID = "GlukosMugg"
+SETTINGS = "settings.json"
+POLL_MS = 120000                      # Dexcom publishes every 5 min; check every 2 min
+RETRY_MS = (30000, 60000, 120000, 300000)   # bounded back-off after failures
+UNIX_2000 = 946684800
+
+ble = BleAppService(APP_ID)
+
+settings = None      # dict with username, password, region, unit, low, high (mg/dL)
+share = None         # DexcomShare built from settings
+readings = []        # [(epoch_ms, mg_dl)] oldest first
+status = "setup"     # setup | login | ok | error | auth
+last_error = ""
+failures = 0
+next_fetch = None    # ticks_ms when the next fetch is due (None = now)
+fetch_now = False    # set by new settings: test the login even while a phone is connected
+connected = False
+
+
+# ---------------------------------------------------------------- clock and settings
+def now_ms():
+    """UTC epoch ms, or None if the firmware has not synced the clock yet."""
+    t = time.time()
+    if t < 1000000000:          # ports with a year-2000 epoch
+        t += UNIX_2000
+    if t < 1700000000:          # clearly not synced
+        return None
+    return int(t) * 1000
+
+
+def load_settings():
+    try:
+        with open(SETTINGS, "r") as f:
+            value = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return value if value.get("username") and value.get("password") else None
+
+
+def save_settings(value):
+    tmp = SETTINGS + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(value, f)
+    try:
+        os.remove(SETTINGS)
+    except OSError:
+        pass
+    os.rename(tmp, SETTINGS)
+
+
+def use_settings(value):
+    global settings, share, readings, status, failures, next_fetch, last_error
+    settings = value
+    readings = []
+    failures = 0
+    next_fetch = None
+    last_error = ""
+    if value is None:
+        share = None
+        status = "setup"
+    else:
+        share = dexcom.DexcomShare(value["username"], value["password"], value.get("region", "eu"))
+        status = "login"
+
+
+def masked(user):
+    """'tommy@example.com' -> 'to***@example.com' — enough to recognise, not to reuse."""
+    if not user:
+        return ""
+    at = user.find("@")
+    head = user if at < 0 else user[:at]
+    tail = "" if at < 0 else user[at:]
+    return head[:2] + "***" + tail
+
+
+# ---------------------------------------------------------------- BLE handlers
+def _number(value, name, lo, hi):
+    if type(value) not in (int, float) or not (lo <= value <= hi):
+        raise ValueError(name + " out of range")
+    return float(value)
+
+
+def apply_settings(path, meta):
+    """config 'settings' from the WebApp. Empty username/password keep the stored ones."""
+    global fetch_now
+    with open(path, "r") as f:
+        incoming = json.load(f)
+    if not isinstance(incoming, dict):
+        raise ValueError("settings must be an object")
+    old = settings or {}
+    username = str(incoming.get("username") or "").strip() or old.get("username", "")
+    password = str(incoming.get("password") or "") or old.get("password", "")
+    if not username or not password:
+        raise ValueError("username and password are required")
+    region = incoming.get("region", old.get("region", "eu"))
+    unit = incoming.get("unit", old.get("unit", "mmol"))
+    if region not in ("eu", "us"):
+        raise ValueError("region must be eu or us")
+    if unit not in ("mmol", "mgdl"):
+        raise ValueError("unit must be mmol or mgdl")
+    low = _number(incoming.get("low", old.get("low", 70)), "low", 40, 200)
+    high = _number(incoming.get("high", old.get("high", 180)), "high", 80, 400)
+    if low >= high:
+        raise ValueError("low must be below high")
+    value = {"username": username, "password": password, "region": region,
+             "unit": unit, "low": low, "high": high}
+    save_settings(value)
+    use_settings(value)
+    fetch_now = True
+    print("settings saved for", masked(username), region, unit, low, high)
+    return {"saved": True}
+
+
+def forget(params, context):
+    try:
+        os.remove(SETTINGS)
+    except OSError:
+        pass
+    use_settings(None)
+    print("settings forgotten")
+    return {"forgotten": True}
+
+
+def read_state():
+    value = readings[-1][1] if readings else None
+    now = now_ms()
+    age = None
+    if readings and now is not None:
+        age = int((now - readings[-1][0]) / 60000)
+    s = settings or {}
+    return {
+        "configured": settings is not None,
+        "user": masked(s.get("username", "")),
+        "region": s.get("region", "eu"),
+        "unit": s.get("unit", "mmol"),
+        "low": s.get("low", 70),
+        "high": s.get("high", 180),
+        "status": status,
+        "error": last_error,
+        "mgdl": value,
+        "ageMin": age,
+        "count": len(readings),
+    }
+
+
+def on_connect(conn):
+    global connected
+    connected = True
+
+
+def on_disconnect(conn, reason):
+    global connected
+    connected = False
+
+
+# ---------------------------------------------------------------- Dexcom
+def fetch():
+    global readings, status, failures, next_fetch, last_error, fetch_now
+    fetch_now = False
+    if share is None or status == "auth":
+        return
+    try:
+        got = share.readings()
+        readings = got
+        status = "ok"
+        failures = 0
+        last_error = ""
+        if got:
+            print("glucose", got[-1][1], "mg/dL, n =", len(got))
+        wait = POLL_MS
+    except dexcom.AuthError as error:
+        # stop here until new settings arrive: repeated wrong passwords lock the Dexcom account
+        status = "auth"
+        last_error = str(error)
+        print("dexcom login rejected")
+        wait = None
+    except Exception as error:
+        status = "error" if not readings else "ok"
+        last_error = repr(error)[:60]
+        print("dexcom error:", last_error)
+        wait = RETRY_MS[min(failures, len(RETRY_MS) - 1)]
+        failures += 1
+    next_fetch = None if wait is None else time.ticks_add(time.ticks_ms(), wait)
+    if ble.ready:
+        ble.publish_state()
+
+
+def due():
+    if share is None or status == "auth":
+        return False
+    if fetch_now:
+        return True
+    if connected:
+        return False
+    return next_fetch is None or time.ticks_diff(time.ticks_ms(), next_fetch) >= 0
+
+
+# ---------------------------------------------------------------- loop
+def update(rt):
+    ble.poll()
+    ble.process_pending_config(max_items=1)
+    if due():
+        fetch()
+
+
+def draw(rt):
+    if readings and settings:
+        graph.draw(readings, now_ms(), settings["low"], settings["high"], settings["unit"])
+    elif status == "setup":
+        graph.message("SETUP")
+    elif status == "auth":
+        graph.message("LOGIN?", graph.RED)
+    elif status == "error":
+        graph.message("ERROR", graph.RED)
+    else:
+        graph.message("LOGIN")
+    if connected:
+        graph.ble_dot()
+
+
+def main():
+    ble.on_connect(on_connect)
+    ble.on_disconnect(on_disconnect)
+    ble.set_state_provider(read_state)
+    ble.config("settings", apply_settings)
+    ble.command("forget", forget)
+    use_settings(load_settings())
+    pyxel.init(start_audio=False)
+    graph.setup()
+    try:
+        ble.start()
+        pyxel.run(update, draw, fps=10)
+    finally:
+        ble.deinit()
+        pyxel.destroy()
+
+
+main()

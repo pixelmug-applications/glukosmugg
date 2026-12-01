@@ -1,0 +1,212 @@
+// GlukosMugg — bot for the on-mug glucose app.
+//
+// The bot only binds the mug, installs the device code and opens the settings page.
+// The Dexcom login goes from that page straight to the mug over Bluetooth; it never
+// passes through this bot or any server.
+import { BubbleBot, InlineKeyboard } from '@jeejio-bubble/bot/sdk';
+import PixelMugS1 from '@jeejio-bubble/bot/devices/pixelmug-s1';
+
+const bot = new BubbleBot(requiredEnv('BOT_TOKEN'), {
+  apiBaseUrl: process.env.BOT_API_BASE_URL,
+  webAppDeviceAccess: 'any',
+});
+const mug = new PixelMugS1();
+bot.registerDevices([mug]);
+
+const mpsId = requiredEnv('STUDIO_MPS_ID');
+const mpsVersion = requiredEnv('STUDIO_MPS_VERSION');
+const settingsUrl = new URL(requiredEnv('STUDIO_WEBAPP_URL'));
+settingsUrl.searchParams.set('mps_id', mpsId);
+settingsUrl.searchParams.set('mps_version', mpsVersion);
+
+// Bot text in English, Swedish and Simplified Chinese; the chat language picks one.
+const MESSAGES = {
+  en: {
+    help:
+      'GlukosMugg shows your Dexcom glucose graph on the PixelMug S1. The mug fetches the values itself, ' +
+      'so no phone or computer has to stay on.\n\n' +
+      '1. /bindPixelMug — bind your mug.\n' +
+      '2. /installMPY — install the glucose app on the mug (it shows SETUP).\n' +
+      '3. /settings — enter your Dexcom Share login. It goes straight to the mug over Bluetooth.\n\n' +
+      'Not a medical device: your CGM app and its alarms still rule.',
+    bind: 'Select the PixelMug S1 that should show your glucose.', bindButton: 'Bind PixelMug',
+    settings: 'Dexcom login, unit and target range for the mug. Sent over Bluetooth, straight to the mug.',
+    settingsButton: 'Open settings',
+    bindFirst: 'Bind a PixelMug S1 before installing the glucose app.',
+    busy: 'The mug is already installing the glucose app. Please wait.',
+    timeout: 'The mug did not report back in time. Try /installMPY again.',
+    installing: 'Installing the glucose app on the mug ⏳',
+    already: 'The glucose app is already running on the mug ✅',
+    accepted: 'The mug accepted the install. Waiting for it to start ⏳',
+    rejected: 'The mug rejected the install (code {code}).', failed: 'Installation failed: {error}',
+    running: 'The glucose app is running on the mug. Send /settings to enter your Dexcom login.',
+    installFail: 'Installing the glucose app failed. Try /installMPY again.',
+    runFail: 'The glucose app failed to start. Try /installMPY again.',
+    crashed: 'The mug app stopped with an error: {error}',
+  },
+  sv: {
+    help:
+      'GlukosMugg visar din Dexcom-glukoskurva på PixelMug S1. Muggen hämtar värdena själv, ' +
+      'så ingen telefon eller dator behöver vara på.\n\n' +
+      '1. /bindPixelMug — koppla din mugg.\n' +
+      '2. /installMPY — installera glukosappen på muggen (den visar SETUP).\n' +
+      '3. /settings — fyll i din Dexcom Share-inloggning. Den går direkt till muggen via Bluetooth.\n\n' +
+      'Ingen medicinteknisk produkt: din CGM-app och dess larm gäller fortfarande.',
+    bind: 'Välj den PixelMug S1 som ska visa ditt glukos.', bindButton: 'Koppla PixelMug',
+    settings: 'Dexcom-inloggning, enhet och målintervall för muggen. Skickas via Bluetooth, direkt till muggen.',
+    settingsButton: 'Öppna inställningar',
+    bindFirst: 'Koppla en PixelMug S1 innan du installerar glukosappen.',
+    busy: 'Muggen installerar redan glukosappen. Vänta lite.',
+    timeout: 'Muggen svarade inte i tid. Prova /installMPY igen.',
+    installing: 'Installerar glukosappen på muggen ⏳',
+    already: 'Glukosappen körs redan på muggen ✅',
+    accepted: 'Muggen tog emot installationen. Väntar på att den startar ⏳',
+    rejected: 'Muggen nekade installationen (kod {code}).', failed: 'Installationen misslyckades: {error}',
+    running: 'Glukosappen körs på muggen. Skicka /settings för att fylla i din Dexcom-inloggning.',
+    installFail: 'Det gick inte att installera glukosappen. Prova /installMPY igen.',
+    runFail: 'Glukosappen startade inte. Prova /installMPY igen.',
+    crashed: 'Muggappen stannade med ett fel: {error}',
+  },
+  'zh-CN': {
+    help:
+      'GlukosMugg 在 PixelMug S1 上显示您的 Dexcom 血糖曲线。杯子会自己获取数据，' +
+      '无需让手机或电脑一直开着。\n\n' +
+      '1. /bindPixelMug — 绑定您的杯子。\n' +
+      '2. /installMPY — 在杯子上安装血糖应用（杯子会显示 SETUP）。\n' +
+      '3. /settings — 填写 Dexcom Share 登录信息，通过蓝牙直接发送到杯子。\n\n' +
+      '本产品不是医疗器械：请以您的 CGM 应用及其警报为准。',
+    bind: '请选择用于显示血糖的 PixelMug S1。', bindButton: '绑定 PixelMug',
+    settings: '杯子的 Dexcom 登录信息、单位和目标范围，通过蓝牙直接发送到杯子。',
+    settingsButton: '打开设置',
+    bindFirst: '请先绑定 PixelMug S1，再安装血糖应用。',
+    busy: '杯子正在安装血糖应用，请稍候。',
+    timeout: '杯子未及时响应。请再次发送 /installMPY。',
+    installing: '正在杯子上安装血糖应用 ⏳',
+    already: '血糖应用已在杯子上运行 ✅',
+    accepted: '杯子已接受安装，正在等待启动 ⏳',
+    rejected: '杯子拒绝了安装（代码 {code}）。', failed: '安装失败：{error}',
+    running: '血糖应用正在杯子上运行。发送 /settings 填写 Dexcom 登录信息。',
+    installFail: '血糖应用安装失败。请再次发送 /installMPY。',
+    runFail: '血糖应用启动失败。请再次发送 /installMPY。',
+    crashed: '杯子应用因错误停止：{error}',
+  },
+};
+
+function localeOf(ctx) {
+  const language = String(ctx?.chat?.language || ctx?.from?.language || '').toLowerCase();
+  if (language.startsWith('zh')) return 'zh-CN';
+  if (language.startsWith('sv')) return 'sv';
+  return 'en';
+}
+
+function text(locale, key, vars = {}) {
+  const template = MESSAGES[locale]?.[key] ?? MESSAGES.en[key] ?? key;
+  return template.replace(/\{(\w+)\}/g, (_, name) => String(vars[name] ?? ''));
+}
+
+const pendingInstalls = new Map();
+
+async function finishInstall(deviceId, message) {
+  const pending = pendingInstalls.get(deviceId);
+  if (!pending) return;
+  pendingInstalls.delete(deviceId);
+  clearTimeout(pending.timer);
+  await pending.ctx.sendText(text(pending.locale, message.key, message.vars));
+}
+
+bot.on('device_notify', async (ctx) => {
+  const deviceId = String(ctx.from?.id || '');
+  for (const event of mug.parseNotify(ctx.tal?.notify || [])) {
+    const value = event.params?.value;
+    if (event.name === 'mpyVmError') {
+      await finishInstall(deviceId, { key: 'crashed', vars: { error: typeof value === 'string' ? value : JSON.stringify(value) } });
+    } else if (event.name === 'mpyVmEvent') {
+      if (value === 'MPS_IS_RUNNING') await finishInstall(deviceId, { key: 'running' });
+      if (value === 'INSTALL_FAIL') await finishInstall(deviceId, { key: 'installFail' });
+      if (value === 'RUNNING_FAIL') await finishInstall(deviceId, { key: 'runFail' });
+    }
+  }
+});
+
+bot.on('message:text', async (ctx) => {
+  const locale = localeOf(ctx);
+  const command = extractCommand(ctx.message?.content || ctx.message?.text || '');
+
+  if (command === '/start' || command === '/help') {
+    await ctx.sendText(text(locale, 'help'));
+    return;
+  }
+
+  if (command === '/bindPixelMug') {
+    await ctx.sendBindDevice({
+      content: text(locale, 'bind'),
+      actionButtonTitle: text(locale, 'bindButton'),
+    });
+    return;
+  }
+
+  if (command === '/settings') {
+    await ctx.sendKeyboard(text(locale, 'settings'),
+      new InlineKeyboard().url(text(locale, 'settingsButton'), settingsUrl.toString()));
+    return;
+  }
+
+  if (command !== '/installMPY') return;
+
+  const [device] = await bot.getBoundDevices(ctx);
+  if (!device) {
+    await ctx.sendBindDevice({ content: text(locale, 'bindFirst') });
+    return;
+  }
+  const deviceId = String(device.deviceId);
+  if (pendingInstalls.has(deviceId)) {
+    await ctx.sendText(text(locale, 'busy'));
+    return;
+  }
+  const pending = { ctx, locale };
+  pendingInstalls.set(deviceId, pending);
+  pending.timer = setTimeout(() => {
+    finishInstall(deviceId, { key: 'timeout' }).catch(console.error);
+  }, 120000);
+  pending.timer.unref?.();
+
+  try {
+    await ctx.sendText(text(locale, 'installing'));
+    // Studio intercepts this RPC for local runs; cloud deployments use the uploaded MPS.
+    const response = await bot.callDevice(ctx.chat, device, mug.rpc.talMpyExecOneScript({ id: mpsId, version: mpsVersion }));
+    if (pendingInstalls.get(deviceId) !== pending) return;
+    const result = response.tal?.result;
+    const value = result?.result ?? result;
+    const code = Number(value?.value ?? value?.return ?? value);
+    if (code === 264) {
+      await finishInstall(deviceId, { key: 'already' });
+    } else if ([260, 261, 262, 263, 265].includes(code)) {
+      await ctx.sendText(text(locale, 'accepted'));
+    } else {
+      await finishInstall(deviceId, { key: 'rejected', vars: { code } });
+    }
+  } catch (error) {
+    if (pendingInstalls.get(deviceId) === pending) await finishInstall(deviceId, { key: 'failed', vars: { error: error.message } });
+  }
+});
+
+bot.on('error', (ctx) => console.error(ctx.error.message));
+
+await bot.setCommands([
+  { command: 'help', description: 'What GlukosMugg does', descTranslations: { en: 'What GlukosMugg does', 'zh-CN': 'GlukosMugg 简介' } },
+  { command: 'bindPixelMug', description: 'Bind your PixelMug S1', descTranslations: { en: 'Bind your PixelMug S1', 'zh-CN': '绑定 PixelMug S1' } },
+  { command: 'installMPY', description: 'Install the glucose app on the mug', descTranslations: { en: 'Install the glucose app on the mug', 'zh-CN': '在杯子上安装血糖应用' } },
+  { command: 'settings', description: 'Dexcom login, unit and range', descTranslations: { en: 'Dexcom login, unit and range', 'zh-CN': 'Dexcom 登录、单位和范围' } },
+]);
+await bot.start();
+
+function requiredEnv(name) {
+  const value = process.env[name];
+  if (!value) throw new Error(`Missing required environment variable: ${name}`);
+  return value;
+}
+
+function extractCommand(value) {
+  const match = String(value || '').trim().match(/\/[a-zA-Z0-9_-]+(?:@[a-zA-Z0-9_-]+)?/);
+  return match ? match[0].split('@')[0] : '';
+}

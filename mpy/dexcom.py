@@ -1,0 +1,128 @@
+# dexcom.py — Dexcom Share follower client for MicroPython on the PixelMug S1.
+#
+# Same two-step login as the Android app and the computer bot:
+#   AuthenticatePublisherAccount -> LoginPublisherAccountById -> ReadPublisherLatestGlucoseValues
+# The session id is kept in memory; on a failed read we log in again once.
+
+import requests
+
+APPLICATION_ID = "d89443d2-327c-4a6f-89e5-496bbb0317db"
+REGIONS = {
+    "eu": "https://shareous1.dexcom.com/ShareWebServices/Services",
+    "us": "https://share2.dexcom.com/ShareWebServices/Services",
+}
+HEADERS = {"Content-Type": "application/json", "Accept": "application/json"}
+TIMEOUT = 15
+
+
+class DexcomError(Exception):
+    pass
+
+
+class AuthError(DexcomError):
+    """Wrong username/password: do not retry until the settings change (Dexcom locks accounts)."""
+    pass
+
+
+AUTH_CODES = ("AccountPasswordInvalid", "PasswordInvalid", "AccountNotFound", "NotFound",
+              "SSO_Authenticate", "InvalidArgument")
+
+
+def _post(url, body):
+    """POST and return the response text; raise on a non-200 answer."""
+    response = None
+    try:
+        if body is None:
+            response = requests.post(url, data=b"", headers=HEADERS, timeout=TIMEOUT)
+        else:
+            response = requests.post(url, json=body, headers=HEADERS, timeout=TIMEOUT)
+        text = response.text
+        if response.status_code != 200:
+            raise DexcomError("HTTP %d %s" % (response.status_code, text[:80]))
+        return text
+    finally:
+        if response is not None:
+            response.close()
+
+
+def _unquote(text):
+    text = text.strip()
+    if len(text) >= 2 and text[0] == '"' and text[-1] == '"':
+        text = text[1:-1]
+    return text
+
+
+def parse_wt(wt):
+    """'Date(1732990000000)' or '/Date(1732990000000+0100)/' -> epoch ms, or None."""
+    if not wt:
+        return None
+    i = wt.find("Date(")
+    if i < 0:
+        return None
+    i += 5
+    j = i
+    while j < len(wt) and "0" <= wt[j] <= "9":
+        j += 1
+    if j == i:
+        return None
+    return int(wt[i:j])
+
+
+class DexcomShare:
+    def __init__(self, username, password, region="eu"):
+        self.username = username
+        self.password = password
+        self.base = REGIONS.get(region, REGIONS["eu"])
+        self.session = None
+
+    def login(self):
+        try:
+            account = _unquote(_post(self.base + "/General/AuthenticatePublisherAccount", {
+                "accountName": self.username,
+                "password": self.password,
+                "applicationId": APPLICATION_ID,
+            }))
+            session = _unquote(_post(self.base + "/General/LoginPublisherAccountById", {
+                "accountId": account,
+                "password": self.password,
+                "applicationId": APPLICATION_ID,
+            }))
+        except DexcomError as error:
+            text = str(error)
+            for code in AUTH_CODES:
+                if code in text:
+                    raise AuthError("wrong username or password")
+            raise
+        if not session or session.startswith("00000000"):
+            raise AuthError("login rejected")
+        self.session = session
+
+    def _read(self, minutes, count):
+        if not self.session:
+            self.login()
+        url = "%s/Publisher/ReadPublisherLatestGlucoseValues?sessionId=%s&minutes=%d&maxCount=%d" % (
+            self.base, self.session, minutes, count)
+        import json
+        return json.loads(_post(url, None))
+
+    def readings(self, minutes=360, count=72):
+        """[(epoch_ms, mg_dl), ...] oldest first. Readings without a time are skipped."""
+        had_session = self.session is not None
+        try:
+            raw = self._read(minutes, count)
+        except AuthError:
+            raise
+        except Exception:
+            if not had_session:
+                raise
+            self.session = None  # expired session: log in again once
+            raw = self._read(minutes, count)
+        out = []
+        for item in raw or []:
+            value = item.get("Value")
+            ts = parse_wt(item.get("WT")) or parse_wt(item.get("ST"))
+            if ts is None or not isinstance(value, (int, float)) or value <= 0:
+                continue
+            out.append((ts, value))
+        out.sort()
+        return out

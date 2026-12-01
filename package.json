@@ -1,0 +1,8 @@
+{
+  "name": "glukosmugg-mug-app",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@jeejio-bubble/bot": "0.1.9"
+  }
+}

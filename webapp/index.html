@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>GlukosMugg</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <div class="mug" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div>
+        <p class="eyebrow" data-t="eyebrow">GLUKOSMUGG</p>
+        <h1 data-t="title">Settings</h1>
+      </div>
+    </header>
+
+    <section class="card" id="mug-card">
+      <div class="row">
+        <div>
+          <p class="label" data-t="mug">Mug</p>
+          <p id="mug-line" class="value" data-t="notConnected">Not connected</p>
+        </div>
+        <span id="dot" class="dot"></span>
+      </div>
+      <p id="reading" class="reading" hidden></p>
+      <div class="actions">
+        <button id="connect" type="button" class="primary" data-t="connect" disabled>Connect to the mug</button>
+        <button id="install" type="button" class="ghost" data-t="install">Install app on the mug</button>
+      </div>
+    </section>
+
+    <form id="form" class="card" autocomplete="off">
+      <fieldset id="fields" disabled>
+        <legend data-t="dexcom">Dexcom Share</legend>
+        <p class="hint" data-t="dexcomHint">The login you use in the Dexcom app (the sharing account, not a follower). It is sent over Bluetooth straight to the mug and stored only there.</p>
+        <label><span data-t="username">Username or e-mail</span>
+          <input name="username" type="text" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="120">
+        </label>
+        <label><span data-t="password">Password</span>
+          <input name="password" type="password" maxlength="120">
+        </label>
+        <p id="keep" class="hint" data-t="keep" hidden>Leave a field empty to keep what the mug already has.</p>
+        <label><span data-t="region">Region</span>
+          <select name="region">
+            <option value="eu" data-t="regionEu">Outside the US (EU)</option>
+            <option value="us" data-t="regionUs">USA</option>
+          </select>
+        </label>
+
+        <legend class="second" data-t="display">On the mug</legend>
+        <label><span data-t="unit">Unit</span>
+          <select name="unit">
+            <option value="mmol">mmol/L</option>
+            <option value="mgdl">mg/dL</option>
+          </select>
+        </label>
+        <div class="pair">
+          <label><span data-t="low">Low</span><input name="low" type="number" step="0.1" inputmode="decimal" required></label>
+          <label><span data-t="high">High</span><input name="high" type="number" step="0.1" inputmode="decimal" required></label>
+        </div>
+        <p class="hint" data-t="rangeHint">The green band and the colour of the number follow this range.</p>
+
+        <button id="save" type="submit" class="primary" data-t="save">Save on the mug</button>
+        <button id="forget" type="button" class="danger" data-t="forget" hidden>Remove the login from the mug</button>
+      </fieldset>
+    </form>
+
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <p class="foot" data-t="foot">Not a medical device: your CGM app and its alarms still rule.</p>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

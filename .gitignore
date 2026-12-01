@@ -1,0 +1,9 @@
+# the mug's Dexcom login — generated from ../.env, never committed
+mpy/config.json
+node_modules/
+debug/
+webapp/node_modules/
+webapp/dist/
+# old file-based login, never committed
+mpy/config.json
+mpy/settings.json

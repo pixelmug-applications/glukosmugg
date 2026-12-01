@@ -1,0 +1,318 @@
+// GlukosMugg settings — runs inside the Bubble App. Sends the Dexcom Share login, unit and
+// target range straight to the mug over Bluetooth (BleAppService "GlukosMugg", config
+// "settings"). Nothing is stored here and nothing goes through a server.
+import { BubbleWebApp } from '@jeejio-bubble/bot/sdk/WebApp.js';
+import { BleAppClient } from '@jeejio-bubble/bot/sdk/BleAppClient.js';
+
+const APP_ID = 'GlukosMugg';
+const MGDL_PER_MMOL = 18.0182;
+
+// ------------------------------------------------------------------ text
+const TEXT = {
+  en: {
+    eyebrow: 'GLUKOSMUGG', title: 'Settings', mug: 'Mug', notConnected: 'Not connected',
+    connect: 'Connect to the mug', reconnect: 'Connect again', install: 'Install app on the mug',
+    dexcom: 'Dexcom Share',
+    dexcomHint: 'The login you use in the Dexcom app (the sharing account, not a follower). It is sent over Bluetooth straight to the mug and stored only there.',
+    username: 'Username or e-mail', password: 'Password',
+    keep: 'Leave a field empty to keep what the mug already has.',
+    region: 'Region', regionEu: 'Outside the US (EU)', regionUs: 'USA',
+    display: 'On the mug', unit: 'Unit', low: 'Low', high: 'High',
+    rangeHint: 'The green band and the colour of the number follow this range.',
+    save: 'Save on the mug', forget: 'Remove the login from the mug',
+    foot: 'Not a medical device: your CGM app and its alarms still rule.',
+    connecting: 'Connecting over Bluetooth…', connected: 'Connected',
+    noDevice: 'Bind your mug first: send /bindPixelMug to the bot.',
+    disconnected: 'Bluetooth disconnected.',
+    notInstalled: 'Could not reach the app on the mug. Tap “Install app on the mug”, wait for SETUP on the mug, then connect.',
+    installing: 'Installing the app on the mug…', installStarted: 'Installing. When the mug shows SETUP, connect.',
+    installRunning: 'The app is already running on the mug.', installRejected: 'The mug did not accept the install.',
+    noMps: 'This page was opened without install details. Use /settings in the bot chat.',
+    stSetup: 'No login yet', stLogin: 'Logging in to Dexcom…', stOk: 'Showing glucose',
+    stAuth: 'Dexcom rejected the login', stError: 'Cannot reach Dexcom',
+    sending: 'Sending to the mug…', saved: 'Saved on the mug. Testing the login…',
+    loginOk: 'Logged in. The mug shows your glucose now.',
+    loginAuth: 'Dexcom rejected the username or password. The mug stops trying until you save new ones.',
+    loginError: 'Saved, but Dexcom could not be reached yet. The mug keeps trying.',
+    rejected: 'The mug rejected the settings: ', needLogin: 'Enter your Dexcom username and password.',
+    badRange: 'Check the range: low must be below high.', forgotten: 'The login was removed from the mug.',
+    confirmForget: 'Remove the Dexcom login from the mug?', ago: 'min ago', now: 'just now',
+  },
+  sv: {
+    eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
+    connect: 'Anslut till muggen', reconnect: 'Anslut igen', install: 'Installera appen på muggen',
+    dexcom: 'Dexcom Share',
+    dexcomHint: 'Inloggningen du använder i Dexcom-appen (kontot som delar, inte en följare). Den skickas via Bluetooth direkt till muggen och sparas bara där.',
+    username: 'Användarnamn eller e-post', password: 'Lösenord',
+    keep: 'Lämna ett fält tomt för att behålla det muggen redan har.',
+    region: 'Region', regionEu: 'Utanför USA (EU)', regionUs: 'USA',
+    display: 'På muggen', unit: 'Enhet', low: 'Låg', high: 'Hög',
+    rangeHint: 'Det gröna bandet och sifferfärgen följer det här intervallet.',
+    save: 'Spara på muggen', forget: 'Ta bort inloggningen från muggen',
+    foot: 'Ingen medicinteknisk produkt: din CGM-app och dess larm gäller fortfarande.',
+    connecting: 'Ansluter via Bluetooth…', connected: 'Ansluten',
+    noDevice: 'Koppla muggen först: skicka /bindPixelMug till boten.',
+    disconnected: 'Bluetooth kopplades från.',
+    notInstalled: 'Hittar inte appen på muggen. Tryck ”Installera appen på muggen”, vänta tills muggen visar SETUP och anslut sedan.',
+    installing: 'Installerar appen på muggen…', installStarted: 'Installerar. När muggen visar SETUP kan du ansluta.',
+    installRunning: 'Appen körs redan på muggen.', installRejected: 'Muggen tog inte emot installationen.',
+    noMps: 'Sidan öppnades utan installationsuppgifter. Använd /settings i chatten med boten.',
+    stSetup: 'Ingen inloggning ännu', stLogin: 'Loggar in hos Dexcom…', stOk: 'Visar glukos',
+    stAuth: 'Dexcom nekade inloggningen', stError: 'Når inte Dexcom',
+    sending: 'Skickar till muggen…', saved: 'Sparat på muggen. Provar inloggningen…',
+    loginOk: 'Inloggad. Muggen visar ditt glukos nu.',
+    loginAuth: 'Dexcom nekade användarnamnet eller lösenordet. Muggen slutar försöka tills du sparar nya.',
+    loginError: 'Sparat, men Dexcom gick inte att nå än. Muggen fortsätter försöka.',
+    rejected: 'Muggen nekade inställningarna: ', needLogin: 'Fyll i användarnamn och lösenord för Dexcom.',
+    badRange: 'Kontrollera intervallet: låg måste vara under hög.', forgotten: 'Inloggningen togs bort från muggen.',
+    confirmForget: 'Ta bort Dexcom-inloggningen från muggen?', ago: 'min sedan', now: 'nyss',
+  },
+  zh: {
+    eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
+    connect: '连接杯子', reconnect: '重新连接', install: '在杯子上安装应用',
+    dexcom: 'Dexcom Share',
+    dexcomHint: '填写您在 Dexcom 应用中使用的登录信息（分享数据的账号，而非关注者账号）。信息通过蓝牙直接发送到杯子，仅保存在杯子上。',
+    username: '用户名或电子邮箱', password: '密码',
+    keep: '留空即保留杯子上已有的信息。',
+    region: '地区', regionEu: '美国以外（欧盟服务器）', regionUs: '美国',
+    display: '杯子显示', unit: '单位', low: '下限', high: '上限',
+    rangeHint: '绿色区间和数字颜色按此范围显示。',
+    save: '保存到杯子', forget: '从杯子上删除登录信息',
+    foot: '本产品不是医疗器械：请以您的 CGM 应用及其警报为准。',
+    connecting: '正在通过蓝牙连接…', connected: '已连接',
+    noDevice: '请先绑定杯子：向机器人发送 /bindPixelMug。',
+    disconnected: '蓝牙已断开。',
+    notInstalled: '未找到杯子上的应用。请点击“在杯子上安装应用”，等杯子显示 SETUP 后再连接。',
+    installing: '正在杯子上安装应用…', installStarted: '正在安装。杯子显示 SETUP 后即可连接。',
+    installRunning: '应用已在杯子上运行。', installRejected: '杯子未接受安装请求。',
+    noMps: '此页面缺少安装信息。请在机器人聊天中使用 /settings 打开。',
+    stSetup: '尚未登录', stLogin: '正在登录 Dexcom…', stOk: '正在显示血糖',
+    stAuth: 'Dexcom 拒绝了登录', stError: '无法连接 Dexcom',
+    sending: '正在发送到杯子…', saved: '已保存到杯子，正在测试登录…',
+    loginOk: '登录成功，杯子正在显示您的血糖。',
+    loginAuth: 'Dexcom 拒绝了用户名或密码。在您保存新的登录信息之前，杯子不会再尝试。',
+    loginError: '已保存，但暂时无法连接 Dexcom。杯子会继续重试。',
+    rejected: '杯子拒绝了设置：', needLogin: '请输入 Dexcom 用户名和密码。',
+    badRange: '请检查范围：下限必须低于上限。', forgotten: '已从杯子上删除登录信息。',
+    confirmForget: '要从杯子上删除 Dexcom 登录信息吗？', ago: '分钟前', now: '刚刚',
+  },
+};
+// Bubble tells the page its UI language through the JeeWeb bridge; fall back to the phone's.
+const langRaw = String(globalThis.JeeWeb?.Language || navigator.language || 'en').toLowerCase();
+const lang = langRaw.startsWith('zh') ? 'zh' : langRaw.startsWith('sv') ? 'sv' : 'en';
+const t = (key) => TEXT[lang][key] ?? TEXT.en[key] ?? key;
+document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
+for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+
+// ------------------------------------------------------------------ elements
+const $ = (sel) => document.querySelector(sel);
+const connectBtn = $('#connect');
+const installBtn = $('#install');
+const form = $('#form');
+const fields = $('#fields');
+const saveBtn = $('#save');
+const forgetBtn = $('#forget');
+const statusEl = $('#status');
+const mugLine = $('#mug-line');
+const dot = $('#dot');
+const readingEl = $('#reading');
+const keepHint = $('#keep');
+const unitSel = form.elements.unit;
+
+const params = new URLSearchParams(globalThis.location.search);
+const mpsId = params.get('mps_id') || import.meta.env.VITE_MPS_ID || '';
+const mpsVersion = params.get('mps_version') || import.meta.env.VITE_MPS_VERSION || '';
+
+let webapp;
+let client;
+let current = null;          // last state from the mug
+let awaitingLogin = false;   // true between a save and the mug's first fetch result
+let shownUnit = 'mmol';      // unit the low/high inputs are currently written in
+
+function say(text, kind = '') {
+  statusEl.textContent = text;
+  statusEl.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+// ------------------------------------------------------------------ units
+const toUnit = (mgdl, unit) => (unit === 'mgdl' ? Math.round(mgdl) : Math.round((mgdl / MGDL_PER_MMOL) * 10) / 10);
+const toMgdl = (v, unit) => (unit === 'mgdl' ? v : v * MGDL_PER_MMOL);
+function setRange(lowMgdl, highMgdl, unit) {
+  shownUnit = unit;
+  unitSel.value = unit;
+  const step = unit === 'mgdl' ? '1' : '0.1';
+  form.elements.low.step = step;
+  form.elements.high.step = step;
+  form.elements.low.value = toUnit(lowMgdl, unit);
+  form.elements.high.value = toUnit(highMgdl, unit);
+}
+unitSel.onchange = () => {
+  const low = toMgdl(Number(form.elements.low.value), shownUnit);
+  const high = toMgdl(Number(form.elements.high.value), shownUnit);
+  setRange(low, high, unitSel.value);
+};
+setRange(70, 180, 'mmol');
+
+// ------------------------------------------------------------------ state from the mug
+function render(state) {
+  current = state;
+  const st = { setup: 'stSetup', login: 'stLogin', ok: 'stOk', auth: 'stAuth', error: 'stError' }[state.status] || 'connected';
+  mugLine.textContent = `${t('connected')} · ${t(st)}${state.user ? ' · ' + state.user : ''}`;
+  keepHint.hidden = !state.configured;
+  forgetBtn.hidden = !state.configured;
+  if (!form.dataset.filled) {
+    form.elements.region.value = state.region || 'eu';
+    setRange(state.low ?? 70, state.high ?? 180, state.unit || 'mmol');
+    form.dataset.filled = '1';
+  }
+  if (typeof state.mgdl === 'number') {
+    const unit = state.unit || 'mmol';
+    const v = unit === 'mgdl' ? Math.round(state.mgdl) : (state.mgdl / MGDL_PER_MMOL).toFixed(1);
+    const age = state.ageMin == null ? '' : state.ageMin < 1 ? t('now') : `${state.ageMin} ${t('ago')}`;
+    readingEl.innerHTML = '';
+    readingEl.append(String(v).replace('.', lang === 'sv' ? ',' : '.'));
+    const small = document.createElement('small');
+    small.textContent = `${unit === 'mgdl' ? 'mg/dL' : 'mmol/L'}${age ? ' · ' + age : ''}`;
+    readingEl.append(small);
+    readingEl.className = 'reading' + (state.mgdl < state.low ? ' low' : state.mgdl > state.high ? ' high' : '');
+    readingEl.hidden = false;
+  } else {
+    readingEl.hidden = true;
+  }
+  if (awaitingLogin && state.status !== 'login') {
+    awaitingLogin = false;
+    saveBtn.disabled = false;
+    if (state.status === 'ok') say(t('loginOk'), 'ok');
+    else if (state.status === 'auth') say(t('loginAuth'), 'err');
+    else say(t('loginError'), 'err');
+  }
+}
+
+function setConnected(on) {
+  dot.classList.toggle('on', on);
+  fields.disabled = !on;
+  connectBtn.disabled = on;
+  connectBtn.textContent = on ? t('connected') : client ? t('reconnect') : t('connect');
+  if (!on) mugLine.textContent = t('notConnected');
+}
+
+// ------------------------------------------------------------------ connect
+connectBtn.onclick = async () => {
+  connectBtn.disabled = true;
+  say(t('connecting'));
+  try {
+    webapp ||= new BubbleWebApp();
+    const [device] = await webapp.getDevices();
+    if (!device) throw new Error(t('noDevice'));
+    client?.close();
+    client = new BleAppClient(webapp.ble, { appId: APP_ID });
+    client.on('state', render);
+    client.on('event', (event) => {
+      if (event.name !== 'settings') return;
+      if (event.event === 'configApplied') say(t('saved'));
+      if (event.event === 'configError') {
+        awaitingLogin = false;
+        saveBtn.disabled = false;
+        say(t('rejected') + (event.error || ''), 'err');
+      }
+    });
+    client.on('connectionState', (event) => {
+      if (event.connection === 'disconnected' || event.connection === 'failed') {
+        setConnected(false);
+        say(event.message || t('disconnected'), 'err');
+      }
+    });
+    try {
+      await client.connect(device);
+    } catch (error) {
+      throw new Error(t('notInstalled'));
+    }
+    setConnected(true);
+    say('');
+    render(await client.requestSnapshot());
+  } catch (error) {
+    setConnected(false);
+    say(error instanceof Error ? error.message : String(error), 'err');
+  }
+};
+
+// ------------------------------------------------------------------ install
+installBtn.onclick = async () => {
+  installBtn.disabled = true;
+  say(t('installing'));
+  try {
+    if (!mpsId || !mpsVersion) throw new Error(t('noMps'));
+    webapp ||= new BubbleWebApp();
+    const [device] = await webapp.getDevices();
+    if (!device) throw new Error(t('noDevice'));
+    const response = await webapp.callDevice(device, {
+      method: 'talMpyExecOneScript',
+      params: { id: mpsId, version: mpsVersion },
+    });
+    const code = execCode(response);
+    if (code === 264) say(t('installRunning'), 'ok');
+    else if ([260, 261, 262, 263, 265].includes(code)) say(t('installStarted'));
+    else throw new Error(t('installRejected'));
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error), 'err');
+  } finally {
+    installBtn.disabled = false;
+  }
+};
+
+function execCode(response) {
+  const result = response?.result;
+  const value = result && typeof result === 'object'
+    ? result.value ?? result.result?.value ?? result.result
+    : result ?? response?.value;
+  const code = Number(value);
+  return Number.isFinite(code) ? code : Number(response?.code);
+}
+
+// ------------------------------------------------------------------ save / forget
+form.onsubmit = async (event) => {
+  event.preventDefault();
+  const data = new FormData(form);
+  const username = String(data.get('username') || '').trim();
+  const password = String(data.get('password') || '');
+  if (!current?.configured && (!username || !password)) return say(t('needLogin'), 'err');
+  const unit = String(data.get('unit'));
+  const low = Math.round(toMgdl(Number(data.get('low')), unit));
+  const high = Math.round(toMgdl(Number(data.get('high')), unit));
+  if (!(low >= 40 && high <= 400 && low < high)) return say(t('badRange'), 'err');
+
+  const settings = { region: String(data.get('region')), unit, low, high };
+  if (username) settings.username = username;
+  if (password) settings.password = password;
+
+  saveBtn.disabled = true;
+  awaitingLogin = true;
+  say(t('sending'));
+  try {
+    await client.setConfig('settings', settings);
+    form.elements.password.value = '';
+  } catch (error) {
+    awaitingLogin = false;
+    saveBtn.disabled = false;
+    say(error instanceof Error ? error.message : String(error), 'err');
+  }
+};
+
+forgetBtn.onclick = async () => {
+  if (!confirm(t('confirmForget'))) return;
+  try {
+    await client.command('forget', {});
+    form.elements.username.value = '';
+    form.elements.password.value = '';
+    say(t('forgotten'), 'ok');
+    render(await client.requestSnapshot());
+  } catch (error) {
+    say(error instanceof Error ? error.message : String(error), 'err');
+  }
+};
+
+connectBtn.disabled = false;
+window.addEventListener('pagehide', () => {
+  client?.close();
+  webapp?.stop();
+});
