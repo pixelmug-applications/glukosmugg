@@ -5,7 +5,8 @@ reads the last 6 hours once per sensor reading (every 5 minutes, 20 s after the
 next reading is due) and draws a 32×16 graph: one bar per column, and at the top a small face
 and the current value. The face's colour and mouth show where the value is (green smile in
 range, yellow straight mouth high, red frown low) and its eyes look up while glucose rises and
-down while it falls. Everything turns grey when the newest value is older than 16 minutes.
+down while it falls. Everything turns grey when the newest value is older than 16 minutes. Behind the face and number
+the graph shows through a dark panel; how much (40 % by default) is a setting on the settings page.
 Once it runs, no phone or computer has to stay on.
 
 > **Not a medical device.** GlukosMugg is a hobby display. Do not use it for diagnosis or

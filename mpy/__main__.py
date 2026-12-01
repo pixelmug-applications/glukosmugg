@@ -74,6 +74,7 @@ def save_settings(value):
 def use_settings(value):
     global settings, share, readings, status, failures, next_fetch, last_error
     settings = value
+    graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
     readings = []
     failures = 0
     next_fetch = None
@@ -121,12 +122,13 @@ def apply_settings(path, meta):
         raise ValueError("region must be eu or us")
     if unit not in ("mmol", "mgdl"):
         raise ValueError("unit must be mmol or mgdl")
+    see = _number(incoming.get("seeThrough", old.get("seeThrough", graph.SEE_THROUGH)), "seeThrough", 0, 100)
     low = _number(incoming.get("low", old.get("low", 70)), "low", 40, 200)
     high = _number(incoming.get("high", old.get("high", 180)), "high", 80, 400)
     if low >= high:
         raise ValueError("low must be below high")
     value = {"username": username, "password": password, "region": region,
-             "unit": unit, "low": low, "high": high}
+             "unit": unit, "low": low, "high": high, "seeThrough": int(see)}
     save_settings(value)
     use_settings(value)
     fetch_now = True
@@ -158,6 +160,7 @@ def read_state():
         "unit": s.get("unit", "mmol"),
         "low": s.get("low", 70),
         "high": s.get("high", 180),
+        "seeThrough": s.get("seeThrough", graph.SEE_THROUGH),
         "status": status,
         "error": last_error,
         "mgdl": value,
@@ -259,9 +262,9 @@ def main():
     ble.set_state_provider(read_state)
     ble.config("settings", apply_settings)
     ble.command("forget", forget)
-    use_settings(load_settings())
     pyxel.init(start_audio=False)
     graph.setup()
+    use_settings(load_settings())   # after setup: it applies the saved see-through level
     try:
         ble.start()
         pyxel.run(update, draw, fps=10)

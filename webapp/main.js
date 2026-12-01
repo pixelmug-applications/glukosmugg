@@ -50,6 +50,8 @@ const TEXT = {
     deviceTimeout: 'The mug did not answer. Check that it is on and connected to Wi-Fi, then try again.',
     openInBubble: 'Open this page from the Open settings button in the bot chat in the Bubble app.',
     mugError: 'The mug reported an error. Try again.',
+    seeThrough: 'See-through behind the number',
+    seeHint: 'How much of the graph shows behind the face and number: 0 % is a black panel, 100 % no panel.',
   },
   sv: {
     eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
@@ -90,6 +92,8 @@ const TEXT = {
     deviceTimeout: 'Muggen svarade inte. Kontrollera att den är på och ansluten till wifi och försök igen.',
     openInBubble: 'Öppna sidan med knappen Öppna inställningar i chatten med boten i Bubble-appen.',
     mugError: 'Muggen rapporterade ett fel. Försök igen.',
+    seeThrough: 'Genomskinlighet bakom siffran',
+    seeHint: 'Hur mycket av kurvan som syns bakom ansiktet och siffran: 0 % är en svart platta, 100 % ingen platta.',
   },
   zh: {
     eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
@@ -130,6 +134,8 @@ const TEXT = {
     deviceTimeout: '杯子没有响应。请确认杯子已开机并已连接 Wi-Fi，然后重试。',
     openInBubble: '请在 Bubble 应用中，通过机器人聊天里的“打开设置”按钮打开此页面。',
     mugError: '杯子报告了一个错误，请重试。',
+    seeThrough: '数字背景透明度',
+    seeHint: '表情和数字后面显示多少曲线：0% 为黑色背景，100% 为无背景。',
   },
 };
 // Bubble tells the page its UI language through the JeeWeb bridge; fall back to the phone's.
@@ -213,6 +219,7 @@ function render(state) {
   if (!form.dataset.filled) {
     form.elements.region.value = state.region || 'eu';
     setRange(state.low ?? 70, state.high ?? 180, state.unit || 'mmol');
+    form.elements.seeThrough.value = String(Math.round((state.seeThrough ?? 40) / 10) * 10);
     form.dataset.filled = '1';
   }
   if (typeof state.mgdl === 'number') {
@@ -372,7 +379,8 @@ form.onsubmit = async (event) => {
   const high = Math.round(toMgdl(Number(data.get('high')), unit));
   if (!(low >= 40 && high <= 400 && low < high)) return say(t('badRange'), 'err');
 
-  const settings = { region: String(data.get('region')), unit, low, high };
+  const seeThrough = Number(data.get('seeThrough'));
+  const settings = { region: String(data.get('region')), unit, low, high, seeThrough };
   if (username) settings.username = username;
   if (password) settings.password = password;
 
