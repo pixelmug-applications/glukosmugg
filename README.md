@@ -65,6 +65,30 @@ Studio's test run lasts while the agent runs; stopping it restarts the mug. A pe
 install goes through **Deploy application** (bot + WebApp on a server, `mpy/` uploaded as an
 MPS package). `settings.json` is created on the mug at runtime and is never in `mpy/`.
 
+## Run without a server
+
+The mug app needs no server: Jeejio stores the uploaded MPS package, GitHub Pages serves the
+settings page, and the page talks to the mug through the Bubble app and Bluetooth. The bot only
+has to run once, to post an **Open settings** button that carries the mug's binding slot.
+
+1. Register the MPS once: send `/newMPS` to **BubbleBot** in the Bubble app (`/myMPS` lists them).
+   GlukosMugg uses MPS ID `8808590337`; set `GLUKOSMUGG_MPS_ID` to use another.
+2. Upload `mpy/`: `node scripts/upload-mps.mjs`. It asks for the MPS secret key with hidden
+   input (or reads `GLUKOSMUGG_MPS_KEY` or a git-ignored `.mps-key`) and never prints it. In
+   Bubble, tap the grey box after "Secret Key:" to copy only the key. Bump `version` in
+   `mpy/mps.json` before each new upload, then publish the page again so it asks for that version.
+3. Start the bot once (Studio with **Run device code automatically on start** turned off), send
+   `/settings`, then stop it. That button now works with the bot and the computer off.
+4. In that page: **Install or start the app on the mug**, then **Connect to the mug** and save the
+   login.
+
+**After a power cut** the mug shows its clock: an installed MPS stays on the mug but does not
+start by itself. Open the same **Open settings** button and tap **Install or start the app on the
+mug**; the stored copy starts and the saved login is still there. Close the page afterwards:
+while a phone is connected over Bluetooth the mug pauses its Dexcom checks.
+
+The mug holds one MPS at a time, so installing another app replaces GlukosMugg.
+
 ## Check on a computer
 
 The Python files run under CPython with stand-ins for `micropyxel`, `requests` and
