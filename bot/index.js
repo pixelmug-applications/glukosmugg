@@ -15,7 +15,11 @@ bot.registerDevices([mug]);
 
 const mpsId = requiredEnv('STUDIO_MPS_ID');
 const mpsVersion = requiredEnv('STUDIO_MPS_VERSION');
-const settingsUrl = new URL(requiredEnv('STUDIO_WEBAPP_URL'));
+// The settings page is served from GitHub Pages (scripts/publish-settings-page.sh), not from
+// the computer: it must open while the computer is off, and Bubble on Android 17 may not reach
+// the local network at all. GLUKOSMUGG_SETTINGS_URL overrides it, e.g. with Studio's local URL.
+const SETTINGS_PAGE = 'https://tommyeneroth.github.io/pixelmug-glucose-bot/settings/';
+const settingsUrl = new URL(process.env.GLUKOSMUGG_SETTINGS_URL || SETTINGS_PAGE);
 settingsUrl.searchParams.set('mps_id', mpsId);
 settingsUrl.searchParams.set('mps_version', mpsVersion);
 
