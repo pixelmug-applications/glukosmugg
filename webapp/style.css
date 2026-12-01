@@ -59,3 +59,6 @@ button:disabled { opacity: 0.5; cursor: default; }
 .status { min-height: 1.4em; margin: 0; text-align: center; color: var(--muted); }
 .status.ok { color: var(--green); } .status.err { color: var(--red); }
 .foot { margin: 6px 0 0; text-align: center; color: #6c6e7c; font-size: 12px; }
+.safety h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.safety p { margin: 0 0 8px; color: #8a8c99; font-size: 12px; line-height: 1.45; }
+.safety p:last-child { margin-bottom: 0; }

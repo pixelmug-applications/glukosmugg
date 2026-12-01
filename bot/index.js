@@ -32,9 +32,10 @@ const MESSAGES = {
       '1. /bindPixelMug — bind your mug.\n' +
       '2. /installMPY — install the glucose app on the mug (it shows SETUP).\n' +
       '3. /settings — enter your Dexcom Share login. It goes straight to the mug over Bluetooth.\n\n' +
-      'Not a medical device: your CGM app and its alarms still rule.',
+      'Not a medical device: do not use it for treatment or dosing decisions. Values can be late or missing and the mug has no alarms, ' +
+      'so your CGM app or receiver and its alarms always come first. Not affiliated with or endorsed by Dexcom, Inc.',
     bind: 'Select the PixelMug S1 that should show your glucose.', bindButton: 'Bind PixelMug',
-    settings: 'Dexcom login, unit and target range for the mug. Sent over Bluetooth, straight to the mug.',
+    settings: 'Dexcom login, unit and target range for the mug. Sent over Bluetooth, straight to the mug, and stored only there. Not a medical device.',
     settingsButton: 'Open settings',
     bindFirst: 'Bind a PixelMug S1 before installing the glucose app.',
     busy: 'The mug is already installing the glucose app. Please wait.',
@@ -55,9 +56,10 @@ const MESSAGES = {
       '1. /bindPixelMug — koppla din mugg.\n' +
       '2. /installMPY — installera glukosappen på muggen (den visar SETUP).\n' +
       '3. /settings — fyll i din Dexcom Share-inloggning. Den går direkt till muggen via Bluetooth.\n\n' +
-      'Ingen medicinteknisk produkt: din CGM-app och dess larm gäller fortfarande.',
+      'Ingen medicinteknisk produkt: använd den inte för beslut om behandling eller doser. Värdena kan vara sena eller saknas och ' +
+      'muggen har inga larm, så din CGM-app eller mottagare och dess larm gäller alltid först. Inte ansluten till eller godkänd av Dexcom, Inc.',
     bind: 'Välj den PixelMug S1 som ska visa ditt glukos.', bindButton: 'Koppla PixelMug',
-    settings: 'Dexcom-inloggning, enhet och målintervall för muggen. Skickas via Bluetooth, direkt till muggen.',
+    settings: 'Dexcom-inloggning, enhet och målintervall för muggen. Skickas via Bluetooth direkt till muggen och sparas bara där. Ingen medicinteknisk produkt.',
     settingsButton: 'Öppna inställningar',
     bindFirst: 'Koppla en PixelMug S1 innan du installerar glukosappen.',
     busy: 'Muggen installerar redan glukosappen. Vänta lite.',
@@ -78,9 +80,10 @@ const MESSAGES = {
       '1. /bindPixelMug — 绑定您的杯子。\n' +
       '2. /installMPY — 在杯子上安装血糖应用（杯子会显示 SETUP）。\n' +
       '3. /settings — 填写 Dexcom Share 登录信息，通过蓝牙直接发送到杯子。\n\n' +
-      '本产品不是医疗器械：请以您的 CGM 应用及其警报为准。',
+      '本产品不是医疗器械：请勿据此做出治疗或用药剂量决定。数值可能延迟或缺失，杯子也没有警报功能，' +
+      '请始终以您的 CGM 应用或接收器及其警报为准。本应用与 Dexcom, Inc. 无关联，也未获其认可。',
     bind: '请选择用于显示血糖的 PixelMug S1。', bindButton: '绑定 PixelMug',
-    settings: '杯子的 Dexcom 登录信息、单位和目标范围，通过蓝牙直接发送到杯子。',
+    settings: '杯子的 Dexcom 登录信息、单位和目标范围，通过蓝牙直接发送到杯子，仅保存在杯子上。本产品不是医疗器械。',
     settingsButton: '打开设置',
     bindFirst: '请先绑定 PixelMug S1，再安装血糖应用。',
     busy: '杯子正在安装血糖应用，请稍候。',

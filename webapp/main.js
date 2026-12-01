@@ -18,9 +18,9 @@ const TEXT = {
     keep: 'Leave a field empty to keep what the mug already has.',
     region: 'Region', regionEu: 'Outside the US (EU)', regionUs: 'USA',
     display: 'On the mug', unit: 'Unit', low: 'Low', high: 'High',
-    rangeHint: 'The green band and the colour of the number follow this range.',
+    rangeHint: 'The face, the colour of the number and the bars follow this range.',
     save: 'Save on the mug', forget: 'Remove the login from the mug',
-    foot: 'Not a medical device: your CGM app and its alarms still rule.',
+    foot: 'Not a medical device. Your CGM app or receiver and its alarms always come first.',
     connecting: 'Connecting over Bluetooth…', connected: 'Connected',
     noDevice: 'Bind your mug first: send /bindPixelMug to the bot.',
     disconnected: 'Bluetooth disconnected.',
@@ -37,6 +37,12 @@ const TEXT = {
     rejected: 'The mug rejected the settings: ', needLogin: 'Enter your Dexcom username and password.',
     badRange: 'Check the range: low must be below high.', forgotten: 'The login was removed from the mug.',
     confirmForget: 'Remove the Dexcom login from the mug?', ago: 'min ago', now: 'just now',
+    safetyTitle: 'Safety and privacy',
+    safety1: 'GlukosMugg is not a medical device. Do not use it for diagnosis or treatment, or to decide on insulin, food or other doses. Your CGM app or receiver and its alarms always come first.',
+    safety2: 'Values can be late, missing or wrong: Dexcom Share uploads with a delay, and the mug depends on Wi-Fi and on Dexcom\'s servers. The mug has no alarms.',
+    safety3: 'Not made by, affiliated with or endorsed by Dexcom, Inc. Dexcom and Dexcom Share are trademarks of Dexcom, Inc. The mug uses the Dexcom Share service, which can change or stop working at any time.',
+    safety4: 'Your login is sent over Bluetooth to the mug and stored there unencrypted, and the mug talks directly to Dexcom. This page does not store your login or send it anywhere except the mug. Remove the login before you give the mug away.',
+    safety5: 'Provided as is, without warranty. Use at your own risk.',
   },
   sv: {
     eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
@@ -47,9 +53,9 @@ const TEXT = {
     keep: 'Lämna ett fält tomt för att behålla det muggen redan har.',
     region: 'Region', regionEu: 'Utanför USA (EU)', regionUs: 'USA',
     display: 'På muggen', unit: 'Enhet', low: 'Låg', high: 'Hög',
-    rangeHint: 'Det gröna bandet och sifferfärgen följer det här intervallet.',
+    rangeHint: 'Ansiktet, sifferfärgen och staplarna följer det här intervallet.',
     save: 'Spara på muggen', forget: 'Ta bort inloggningen från muggen',
-    foot: 'Ingen medicinteknisk produkt: din CGM-app och dess larm gäller fortfarande.',
+    foot: 'Ingen medicinteknisk produkt. Din CGM-app eller mottagare och dess larm gäller alltid först.',
     connecting: 'Ansluter via Bluetooth…', connected: 'Ansluten',
     noDevice: 'Koppla muggen först: skicka /bindPixelMug till boten.',
     disconnected: 'Bluetooth kopplades från.',
@@ -66,6 +72,12 @@ const TEXT = {
     rejected: 'Muggen nekade inställningarna: ', needLogin: 'Fyll i användarnamn och lösenord för Dexcom.',
     badRange: 'Kontrollera intervallet: låg måste vara under hög.', forgotten: 'Inloggningen togs bort från muggen.',
     confirmForget: 'Ta bort Dexcom-inloggningen från muggen?', ago: 'min sedan', now: 'nyss',
+    safetyTitle: 'Säkerhet och integritet',
+    safety1: 'GlukosMugg är ingen medicinteknisk produkt. Använd den inte för diagnos eller behandling, eller för att bestämma doser av insulin, mat eller annat. Din CGM-app eller mottagare och dess larm gäller alltid först.',
+    safety2: 'Värdena kan vara sena, saknas eller vara fel: Dexcom Share laddar upp med fördröjning, och muggen är beroende av wifi och av Dexcoms servrar. Muggen har inga larm.',
+    safety3: 'Inte gjord av, ansluten till eller godkänd av Dexcom, Inc. Dexcom och Dexcom Share är varumärken som tillhör Dexcom, Inc. Muggen använder tjänsten Dexcom Share, som kan ändras eller sluta fungera när som helst.',
+    safety4: 'Din inloggning skickas via Bluetooth till muggen och sparas där okrypterad, och muggen pratar direkt med Dexcom. Sidan sparar inte inloggningen och skickar den ingen annanstans än till muggen. Ta bort inloggningen innan du ger bort muggen.',
+    safety5: 'Levereras i befintligt skick, utan garantier. Används på egen risk.',
   },
   zh: {
     eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
@@ -76,9 +88,9 @@ const TEXT = {
     keep: '留空即保留杯子上已有的信息。',
     region: '地区', regionEu: '美国以外（欧盟服务器）', regionUs: '美国',
     display: '杯子显示', unit: '单位', low: '下限', high: '上限',
-    rangeHint: '绿色区间和数字颜色按此范围显示。',
+    rangeHint: '表情、数字颜色和柱状图都按此范围显示。',
     save: '保存到杯子', forget: '从杯子上删除登录信息',
-    foot: '本产品不是医疗器械：请以您的 CGM 应用及其警报为准。',
+    foot: '本产品不是医疗器械。请始终以您的 CGM 应用或接收器及其警报为准。',
     connecting: '正在通过蓝牙连接…', connected: '已连接',
     noDevice: '请先绑定杯子：向机器人发送 /bindPixelMug。',
     disconnected: '蓝牙已断开。',
@@ -95,11 +107,25 @@ const TEXT = {
     rejected: '杯子拒绝了设置：', needLogin: '请输入 Dexcom 用户名和密码。',
     badRange: '请检查范围：下限必须低于上限。', forgotten: '已从杯子上删除登录信息。',
     confirmForget: '要从杯子上删除 Dexcom 登录信息吗？', ago: '分钟前', now: '刚刚',
+    safetyTitle: '安全与隐私',
+    safety1: 'GlukosMugg 不是医疗器械。请勿将其用于诊断或治疗，也不要据此决定胰岛素剂量、饮食或其他用药。请始终以您的 CGM 应用或接收器及其警报为准。',
+    safety2: '显示的数值可能延迟、缺失或不准确：Dexcom Share 的数据上传存在延迟，杯子还依赖 Wi-Fi 和 Dexcom 的服务器。杯子没有任何警报功能。',
+    safety3: '本应用并非由 Dexcom, Inc. 开发，与其无关联，也未获其认可。Dexcom 和 Dexcom Share 是 Dexcom, Inc. 的商标。杯子使用 Dexcom Share 服务，该服务可能随时变更或停止。',
+    safety4: '您的登录信息通过蓝牙发送到杯子，并以未加密的形式保存在杯子上；杯子直接与 Dexcom 通信。本页面不会保存您的登录信息，也不会将其发送到杯子以外的任何地方。将杯子转送他人之前，请先删除登录信息。',
+    safety5: '本应用按“现状”提供，不作任何担保，使用风险由您自行承担。',
   },
 };
 // Bubble tells the page its UI language through the JeeWeb bridge; fall back to the phone's.
-const langRaw = String(globalThis.JeeWeb?.Language || navigator.language || 'en').toLowerCase();
-const lang = langRaw.startsWith('zh') ? 'zh' : langRaw.startsWith('sv') ? 'sv' : 'en';
+// Bubble itself only comes in a few languages, so a Swedish phone often runs Bubble in English:
+// Chinese follows Bubble, Swedish follows Bubble or the phone, everything else is English.
+const bubbleLang = String(globalThis.JeeWeb?.Language || '').toLowerCase();
+const phoneLangs = (navigator.languages?.length ? navigator.languages : [navigator.language || ''])
+  .map((l) => String(l).toLowerCase());
+const forced = new URLSearchParams(globalThis.location.search).get('lang');   // ?lang=sv for testing
+const lang = forced in TEXT ? forced
+  : bubbleLang.startsWith('zh') || (!bubbleLang && phoneLangs[0].startsWith('zh')) ? 'zh'
+  : bubbleLang.startsWith('sv') || phoneLangs[0].startsWith('sv') ? 'sv'
+  : 'en';
 const t = (key) => TEXT[lang][key] ?? TEXT.en[key] ?? key;
 document.documentElement.lang = lang === 'zh' ? 'zh-CN' : lang;
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);

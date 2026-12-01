@@ -61,7 +61,7 @@
           <label><span data-t="low">Low</span><input name="low" type="number" step="0.1" inputmode="decimal" required></label>
           <label><span data-t="high">High</span><input name="high" type="number" step="0.1" inputmode="decimal" required></label>
         </div>
-        <p class="hint" data-t="rangeHint">The green band and the colour of the number follow this range.</p>
+        <p class="hint" data-t="rangeHint">The face, the colour of the number and the bars follow this range.</p>
 
         <button id="save" type="submit" class="primary" data-t="save">Save on the mug</button>
         <button id="forget" type="button" class="danger" data-t="forget" hidden>Remove the login from the mug</button>
@@ -69,7 +69,15 @@
     </form>
 
     <p id="status" class="status" role="status" aria-live="polite"></p>
-    <p class="foot" data-t="foot">Not a medical device: your CGM app and its alarms still rule.</p>
+    <p class="foot" data-t="foot">Not a medical device. Your CGM app or receiver and its alarms always come first.</p>
+    <section class="card safety" aria-labelledby="safety-title">
+      <h2 id="safety-title" data-t="safetyTitle">Safety and privacy</h2>
+      <p data-t="safety1">GlukosMugg is not a medical device. Do not use it for diagnosis or treatment, or to decide on insulin, food or other doses. Your CGM app or receiver and its alarms always come first.</p>
+      <p data-t="safety2">Values can be late, missing or wrong: Dexcom Share uploads with a delay, and the mug depends on Wi-Fi and on Dexcom's servers. The mug has no alarms.</p>
+      <p data-t="safety3">Not made by, affiliated with or endorsed by Dexcom, Inc. Dexcom and Dexcom Share are trademarks of Dexcom, Inc. The mug uses the Dexcom Share service, which can change or stop working at any time.</p>
+      <p data-t="safety4">Your login is sent over Bluetooth to the mug and stored there unencrypted, and the mug talks directly to Dexcom. This page does not store your login or send it anywhere except the mug. Remove the login before you give the mug away.</p>
+      <p data-t="safety5">Provided as is, without warranty. Use at your own risk.</p>
+    </section>
   </main>
   <script type="module" src="./main.js"></script>
 </body>

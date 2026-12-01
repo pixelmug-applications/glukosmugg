@@ -8,7 +8,10 @@ range, yellow straight mouth high, red frown low) and its eyes look up while glu
 down while it falls. Everything turns grey when the newest value is older than 16 minutes.
 Once it runs, no phone or computer has to stay on.
 
-Not a medical device: your CGM app and its alarms still rule.
+> **Not a medical device.** GlukosMugg is a hobby display. Do not use it for diagnosis or
+> treatment, or to decide on insulin, food or other doses. Values can be late, missing or wrong,
+> and the mug has no alarms: your CGM app or receiver and its alarms always come first.
+> See [Safety, privacy and trademarks](#safety-privacy-and-trademarks).
 
 ## Parts
 
@@ -48,6 +51,16 @@ whether they work.
 3. In the Bubble chat with the bot: `/bindPixelMug` (once), then `/installMPY`. The mug shows `SETUP`.
 4. `/settings` → **Connect to the mug** → enter the Dexcom login → **Save on the mug**.
 
+**The settings page is served from GitHub Pages**
+(`https://tommyeneroth.github.io/pixelmug-glucose-bot/settings/`), not from Studio: it has to open
+while the computer is off, and Bubble on Android 17 cannot open pages on the local network. After
+changing `webapp/`, run `scripts/publish-settings-page.sh`. Set `GLUKOSMUGG_SETTINGS_URL` to use
+another address. The page hides **Install app on the mug** during a Studio test run, where an install
+from the page would stop the running code.
+
+Every **Update and run device code** in Studio wipes the mug's files, including the saved login,
+so send `/settings` again afterwards.
+
 Studio's test run lasts while the agent runs; stopping it restarts the mug. A permanent
 install goes through **Deploy application** (bot + WebApp on a server, `mpy/` uploaded as an
 MPS package). `settings.json` is created on the mug at runtime and is never in `mpy/`.
@@ -56,3 +69,39 @@ MPS package). `settings.json` is created on the mug at runtime and is never in `
 
 The Python files run under CPython with stand-ins for `micropyxel`, `requests` and
 `maopaoBleApp`, which is how the graph and the settings flow were tested before going to the mug.
+
+## Languages
+
+The settings page and the bot are in English, Swedish and Simplified Chinese.
+
+- **Settings page:** Chinese when Bubble runs in Chinese; Swedish when Bubble or the phone is set
+  to Swedish (Bubble itself has no Swedish, so a Swedish phone usually runs it in English);
+  English otherwise. Add `?lang=en`, `?lang=sv` or `?lang=zh` to the page address to test one.
+- **Bot replies:** follow the chat language Bubble reports. The command menu has English and
+  Chinese descriptions only, because Bubble's command menu supports just `en`, `zh-CN` and `ja`.
+- **Mug screen:** the status words `SETUP`, `LOGIN`, `LOGIN?` and `ERROR` stay in English, because
+  the mug's built-in pixel font has Latin letters only. The settings page explains each state in the
+  user's language.
+
+## Safety, privacy and trademarks
+
+**Not a medical device.** GlukosMugg is not a medical device and has not been evaluated or
+approved by any regulator. Do not use it for diagnosis or treatment, or to decide on insulin, food
+or other doses. Your CGM app or receiver and its alarms always come first.
+
+**Values can be late, missing or wrong.** Dexcom Share uploads readings with a delay, and the mug
+depends on Wi-Fi and on Dexcom's servers. The mug shows a grey face and number when the newest
+value is older than 16 minutes, but it has no alarms and does not warn about highs or lows.
+
+**Privacy.** The Dexcom Share login goes from the settings page to the mug over Bluetooth and is
+stored on the mug, unencrypted, in `settings.json`. The mug talks directly to Dexcom; the login and
+the glucose values never pass through the bot, Studio, GitHub or any other server. The settings
+page only ever gets a masked username back, never the password. Remove the login (the settings
+page's "Remove the login from the mug") before giving the mug away.
+
+**Trademarks.** GlukosMugg is not made by, affiliated with or endorsed by Dexcom, Inc. Dexcom and
+Dexcom Share are trademarks of Dexcom, Inc. The mug uses the Dexcom Share service, which can change
+or stop working at any time. PixelMug is a product of Jeejio.
+
+**No warranty.** Provided as is under the MIT License (see the repository's `LICENSE`), without
+warranty of any kind. Use at your own risk.
