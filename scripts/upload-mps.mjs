@@ -70,10 +70,23 @@ async function main() {
 }
 
 async function secretKey() {
-  if (process.env.GLUKOSMUGG_MPS_KEY) return process.env.GLUKOSMUGG_MPS_KEY.trim();
-  if (existsSync(keyFile)) return (await readFile(keyFile, 'utf8')).trim();
-  if (!process.stdin.isTTY) throw new Error('No MPS key: set GLUKOSMUGG_MPS_KEY or create mug-app/.mps-key');
-  return hiddenPrompt('MPS secret key from BubbleBot (hidden, press Enter): ');
+  let raw;
+  if (process.env.GLUKOSMUGG_MPS_KEY) raw = process.env.GLUKOSMUGG_MPS_KEY;
+  else if (existsSync(keyFile)) raw = await readFile(keyFile, 'utf8');
+  else if (!process.stdin.isTTY) throw new Error('No MPS key: set GLUKOSMUGG_MPS_KEY or create mug-app/.mps-key');
+  else raw = await hiddenPrompt('MPS secret key from BubbleBot (hidden; paste it, then press Enter twice): ');
+  // Bubble copies the whole BubbleBot message ("MPS Created Successfully! Name: … ID: … Secret
+  // Key: …"), wraps the key over two lines, and terminals add bracketed-paste markers: keep only
+  // what follows "Secret Key:" and the characters a key can contain. Only its length is shown.
+  let text = raw.replace(/\x1b\[20[01]~/g, '');
+  const label = text.match(/secret\s*key\s*[:：]/i);
+  if (label) text = text.slice(label.index + label[0].length);
+  const key = text.replace(/[^A-Za-z0-9_-]/g, '');
+  console.log(`Key: ${key.length} characters (BubbleBot shows about 40, split over two lines).`);
+  if (!key) throw new Error('The key is empty.');
+  if (/^\d+$/.test(key)) throw new Error('That is a number, probably the MPS ID. Copy the grey box after "Secret Key:" instead. Nothing was uploaded.');
+  if (key.length < 30 || key.length > 80) throw new Error('That does not look like a whole key. Copy the grey box after "Secret Key:" (both lines). Nothing was uploaded.');
+  return key;
 }
 
 function hiddenPrompt(question) {
@@ -91,9 +104,15 @@ function hiddenPrompt(question) {
       process.stdout.write('\n');
       if (error) reject(error); else resolve(value.trim());
     };
+    // A paste may contain line breaks (the key is shown over two lines), so the key ends with
+    // Enter on an empty line, or with a second Enter.
     const onData = (chunk) => {
       for (const ch of chunk) {
-        if (ch === '\r' || ch === '\n') return done();
+        if (ch === '\r' || ch === '\n') {
+          if (value.trim() && !value.endsWith('\n')) { value += '\n'; continue; }
+          if (value.trim()) return done();
+          continue;
+        }
         if (ch === '\u0003') return done(new Error('Cancelled'));
         if (ch === '\u007f' || ch === '\b') value = value.slice(0, -1);
         else value += ch;
