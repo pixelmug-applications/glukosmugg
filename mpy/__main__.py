@@ -38,6 +38,7 @@ failures = 0
 next_fetch = None    # ticks_ms when the next fetch is due (None = now)
 fetch_now = False    # set by new settings: test the login even while a phone is connected
 connected = False
+last_ok = None       # ticks_ms of the last successful Dexcom fetch (ages readings without a clock)
 
 
 # ---------------------------------------------------------------- clock and settings
@@ -72,8 +73,9 @@ def save_settings(value):
 
 
 def use_settings(value):
-    global settings, share, readings, status, failures, next_fetch, last_error
+    global settings, share, readings, status, failures, next_fetch, last_error, last_ok
     settings = value
+    last_ok = None
     graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
     readings = []
     failures = 0
@@ -146,12 +148,34 @@ def forget(params, context):
     return {"forgotten": True}
 
 
+def age_minutes():
+    """Minutes since the newest reading, or None without readings.
+
+    With a synced clock this is the reading's own age. Without one (for example right after a
+    power cut, before the clock is set) it falls back to the time since the last successful
+    fetch, counted with the mug's own timer, so old values still turn grey when fetches fail."""
+    if not readings:
+        return None
+    now = now_ms()
+    if now is not None:
+        return (now - readings[-1][0]) / 60000
+    if last_ok is None:
+        return None
+    return time.ticks_diff(time.ticks_ms(), last_ok) / 60000
+
+
+def is_stale():
+    """True when the newest reading is too old to trust, or its age cannot be told at all."""
+    if not readings:
+        return False
+    age = age_minutes()
+    return age is None or age > graph.STALE_MIN
+
+
 def read_state():
     value = readings[-1][1] if readings else None
-    now = now_ms()
-    age = None
-    if readings and now is not None:
-        age = int((now - readings[-1][0]) / 60000)
+    age = age_minutes()
+    age = None if age is None else int(age)
     s = settings or {}
     return {
         "configured": settings is not None,
@@ -165,6 +189,7 @@ def read_state():
         "error": last_error,
         "mgdl": value,
         "ageMin": age,
+        "stale": is_stale(),
         "count": len(readings),
     }
 
@@ -181,13 +206,14 @@ def on_disconnect(conn, reason):
 
 # ---------------------------------------------------------------- Dexcom
 def fetch():
-    global readings, status, failures, next_fetch, last_error, fetch_now
+    global readings, status, failures, next_fetch, last_error, fetch_now, last_ok
     fetch_now = False
     if share is None or status == "auth":
         return
     try:
         got = share.readings()
         readings = got
+        last_ok = time.ticks_ms()
         status = "ok"
         failures = 0
         last_error = ""
@@ -243,7 +269,7 @@ def update(rt):
 
 def draw(rt):
     if readings and settings:
-        graph.draw(readings, now_ms(), settings["low"], settings["high"], settings["unit"])
+        graph.draw(readings, is_stale(), settings["low"], settings["high"], settings["unit"])
     elif status == "setup":
         graph.message("SETUP")
     elif status == "auth":

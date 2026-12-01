@@ -100,7 +100,8 @@ beyond a bot token. To run your own copy end to end:
 
 1. Register an MPS with BubbleBot `/newMPS` and upload `mpy/` with
    `GLUKOSMUGG_MPS_ID=<your id> npm run upload-mps`.
-2. Publish the settings page from your fork: `npm run publish-settings` (needs a GitHub remote
+2. Publish the settings page from your fork: `npm run publish-settings` (publishes to the `gh-pages`
+   branch of `origin`, or of `GLUKOSMUGG_PAGES_REMOTE` if set; needs a GitHub remote
    named `origin`; turn on GitHub Pages for the `gh-pages` branch).
 3. Start the bot with `GLUKOSMUGG_MPS_ID=<your id>` and
    `GLUKOSMUGG_SETTINGS_URL=https://<you>.github.io/<repo>/settings/`.
@@ -120,8 +121,22 @@ scripts/publish-settings-page.sh  build webapp/ and publish it to gh-pages
 
 ## Check on a computer
 
-The Python files run under CPython with stand-ins for `micropyxel`, `requests` and
-`maopaoBleApp`, which is how the graph and the settings flow were tested before going to the mug.
+```
+npm test
+```
+
+runs `tests/test_mug.py` under CPython with the stand-ins in `tests/stubs/` for `micropyxel`,
+`requests` and `maopaoBleApp` (no network, no mug), then checks that every text of the settings
+page exists in English, Swedish and Chinese. The tests cover what matters most for a glucose
+display:
+
+- the password is stored only in the mug's `settings.json` and never appears in what the mug
+  reports back, and empty fields keep the stored login;
+- invalid settings are rejected and leave the saved ones unchanged;
+- a rejected login stops all further Dexcom calls until new settings arrive;
+- the mug asks Dexcom at most once per sensor reading, and pauses while a phone is connected;
+- old values turn grey after 16 minutes, also when the mug's clock is not set yet;
+- the see-through panel follows its setting.
 
 ## Languages
 
@@ -144,7 +159,9 @@ or other doses. Your CGM app or receiver and its alarms always come first.
 
 **Values can be late, missing or wrong.** Dexcom Share uploads readings with a delay, and the mug
 depends on Wi-Fi and on Dexcom's servers. The mug shows a grey face and number when the newest
-value is older than 16 minutes, but it has no alarms and does not warn about highs or lows.
+value is older than 16 minutes. It ages values by their own timestamp, or, while its clock is not set yet (for example right
+after a power cut), by the time since the last successful fetch on its own timer, so a value
+that is not being refreshed still turns grey. It has no alarms and does not warn about highs or lows.
 
 **Privacy.** The Dexcom Share login goes from the settings page to the mug over Bluetooth and is
 stored on the mug, unencrypted, in `settings.json`. The mug talks directly to Dexcom; the login and

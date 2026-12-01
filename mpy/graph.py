@@ -166,15 +166,15 @@ def fmt(mgdl, unit):
     return "%.1f" % (mgdl / MGDL_PER_MMOL)
 
 
-def draw(readings, now_ms, low, high, unit):
-    """readings: [(epoch_ms, mg_dl)] oldest first. now_ms may be None if the clock is unknown.
+def draw(readings, stale, low, high, unit):
+    """readings: [(epoch_ms, mg_dl)] oldest first. stale: the newest reading is older than
+    STALE_MIN minutes, or its age is unknown; the face, number and newest bar then turn grey.
     Draws into the frame; the main loop (pyxel.run) puts it on the screen."""
     pyxel.cls(BG)
 
     # Every column, the newest included, is a dim bar with a bright top point. The newest is not
     # drawn brighter: a full-height bright bar at the right edge reads as a sudden drop, and an
     # unfilled one looks broken. Only its top point turns grey when the data is stale.
-    stale = bool(readings) and now_ms is not None and (now_ms - readings[-1][0]) / 60000 > STALE_MIN
     cols = _columns([v for _, v in readings])
     for c in range(W):
         v = cols[c]

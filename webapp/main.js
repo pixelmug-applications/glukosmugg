@@ -231,7 +231,7 @@ function render(state) {
     const small = document.createElement('small');
     small.textContent = `${unit === 'mgdl' ? 'mg/dL' : 'mmol/L'}${age ? ' · ' + age : ''}`;
     readingEl.append(small);
-    readingEl.className = 'reading' + (state.mgdl < state.low ? ' low' : state.mgdl > state.high ? ' high' : '');
+    readingEl.className = 'reading' + (state.stale ? ' stale' : state.mgdl < state.low ? ' low' : state.mgdl > state.high ? ' high' : '');
     readingEl.hidden = false;
   } else {
     readingEl.hidden = true;
