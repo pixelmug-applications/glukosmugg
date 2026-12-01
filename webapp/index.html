@@ -62,6 +62,7 @@
           <label><span data-t="low">Low</span><input name="low" type="number" step="0.1" inputmode="decimal" required></label>
           <label><span data-t="high">High</span><input name="high" type="number" step="0.1" inputmode="decimal" required></label>
         </div>
+        <p class="hint" data-t="rangeHint">The face, the colour of the number and the bars follow this range.</p>
         <label><span data-t="seeThrough">See-through behind the number</span>
           <select name="seeThrough">
             <option value="0">0 %</option>
@@ -78,7 +79,32 @@
           </select>
         </label>
         <p class="hint" data-t="seeHint">How much of the graph shows behind the face and number: 0 % is a black panel, 100 % no panel.</p>
-        <p class="hint" data-t="rangeHint">The face, the colour of the number and the bars follow this range.</p>
+        <label><span data-t="night">Night mode</span>
+          <select name="night">
+            <option value="on" data-t="nightOn" selected>On</option>
+            <option value="off" data-t="nightOff">Off</option>
+          </select>
+        </label>
+        <div class="pair">
+          <label><span data-t="nightFrom">Night from</span><input name="nightStart" type="time" value="22:00" required></label>
+          <label><span data-t="nightTo">Until</span><input name="nightEnd" type="time" value="07:00" required></label>
+        </div>
+        <label><span data-t="nightBright">Brightness at night</span>
+          <select name="nightBright">
+            <option value="0" data-t="nightDark">0 % (dark)</option>
+            <option value="10">10 %</option>
+            <option value="20">20 %</option>
+            <option value="30">30 %</option>
+            <option value="40" selected>40 %</option>
+            <option value="50">50 %</option>
+            <option value="60">60 %</option>
+            <option value="70">70 %</option>
+            <option value="80">80 %</option>
+            <option value="90">90 %</option>
+            <option value="100">100 %</option>
+          </select>
+        </label>
+        <p class="hint" data-t="nightHint">At night the mug dims its display to this brightness, and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.</p>
 
         <button id="save" type="submit" class="primary" data-t="save">Save on the mug</button>
         <button id="forget" type="button" class="danger" data-t="forget" hidden>Remove the login from the mug</button>

@@ -14,6 +14,11 @@
 #   - the newest top point breathes slowly
 #   - every 30 s the graph gives way for 4 s to a large number with a trend arrow, and next
 #     time to the share of the graph's 6 hours that was in range
+#   - a few times an hour a small pink critter walks along the top of the curve: slowly uphill,
+#     quickly downhill, and now and then it sits down for a rest on a flat stretch
+#   - after two hours in range the face puts on sunglasses for half a minute
+#   - at night (night mode, by default 22-07 local time at 40 %) the display dims, the face moves slower and yawns, and
+#     in the morning it wakes with a big yawn and a few rays of sun
 # None of it is an alarm: the mug has no alarms, and nothing flashes for a low value.
 
 import math
@@ -29,10 +34,10 @@ TREND_MIN = 10          # compare with a reading at least this many minutes olde
 TREND_RATE = 1.0        # mg/dL per minute; Dexcom calls anything slower "flat"
 
 # 0 bg, 1 band, 2 low, 3 lowDim, 4 inrange, 5 inrangeDim, 6 high, 7 highDim, 8 white, 9 gray, 10 amber,
-# 11 blue (Bluetooth connected), 12 light grey (time to the next value)
+# 11 blue (Bluetooth connected), 12 light grey (time to the next value), 13 pink (the critter)
 BASE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0x781818, 0x3CDC5A, 0x186028, 0xFAC828, 0x785C10,
-        0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4]
-BG, BAND, RED, WHITE, GRAY, AMBER, BLUE, LIGHT = 0, 1, 2, 8, 9, 10, 11, 12
+        0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4, 0xFF8FB0]
+BG, BAND, RED, WHITE, GRAY, AMBER, BLUE, LIGHT, PINK = 0, 1, 2, 8, 9, 10, 11, 12, 13
 GRAPH_X = 1             # the graph's first column; column 0 holds the countdown bar
 
 ZONES = ("low", "inrange", "high")
@@ -81,6 +86,13 @@ ARROWS = {   # 5 x 7, for the large-number view
     -1: ("..1..", "..1..", "..1..", "..1..", "1.1.1", ".111.", "..1.."),
 }
 ZZZ = ("111", ".1.", "111")
+CRITTER = {   # 3 x 3: two walking steps and sitting
+    "a": (".1.", "111", "1.1"),
+    "b": (".1.", "111", ".1."),
+    "sit": ("...", ".1.", "111"),
+}
+SHADES = ("11111", "11.11")   # sunglasses over the eye rows 1-2
+YAWN = (".111.", ".111.")     # an open mouth
 
 
 # Behind the face and number the graph shows through a dark panel. "See-through" is how much of
@@ -97,11 +109,30 @@ GRAPH_F = 30 * FPS      # the graph shows for 30 s ...
 VIEW_F = 4 * FPS        # ... then the large number or the time in range for 4 s
 BREATH_F = 30           # the newest top point breathes once every 3 s
 WINK_F = 20             # wink and sparkle for 2 s
+SHADES_F = 30 * FPS     # sunglasses for 30 s ...
+SHADES_MIN = 120        # ... after this many minutes in range
+WALK_EVERY = (600 * FPS, 1200 * FPS)   # the critter walks every 10-20 min
+YAWN_F = 15             # a yawn lasts 1.5 s
+WAKE_F = 30             # the morning wake-up lasts 3 s
+NIGHT_BRIGHT = 40       # brightness at night, percent (a setting)
 
 
 def _shaded(rgb, pct):
     r, g, b = (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255
     return ((r * pct // 100) << 16) | ((g * pct // 100) << 8) | (b * pct // 100)
+
+
+_bright = 100           # percent; lower at night
+_night_bright = NIGHT_BRIGHT
+
+
+def _lit(rgb):
+    return _shaded(rgb, _bright)
+
+
+def _apply_palette():
+    pyxel.set_palette([_lit(c) for c in PALETTE], 0)
+    pyxel.set_palette([_shaded(_lit(c), _see_through) for c in PALETTE], SHADE)
 
 
 def set_see_through(pct):
@@ -110,7 +141,23 @@ def set_see_through(pct):
     pct = max(0, min(100, int(pct)))
     if pct != _see_through:
         _see_through = pct
-        pyxel.set_palette([_shaded(c, pct) for c in PALETTE], SHADE)
+        _apply_palette()
+
+
+def set_night_brightness(pct):
+    """How bright the display is at night, 0-100 % (0 turns it dark)."""
+    global _night_bright
+    _night_bright = max(0, min(100, int(pct)))
+
+
+def set_night(level):
+    """0 by day .. 1 at night: dims the whole palette toward the night brightness, in 5 % steps."""
+    global _bright
+    level = max(0.0, min(1.0, level))
+    bright = int(round((100 - (100 - _night_bright) * level) / 5)) * 5
+    if bright != _bright:
+        _bright = bright
+        _apply_palette()
 
 
 # ---------------------------------------------------------------- animation state
@@ -127,6 +174,14 @@ _glance_at = 120
 _glance_dir = 0
 _glance_until = 0
 _wink_until = 0
+_shades_at = -SHADES_F  # frame the sunglasses went on
+_walk_x = None          # the critter's column while it walks, else None
+_walk_at = 20 * FPS     # frame of the next walk (the first one soon after start)
+_sit_until = 0
+_sat = False
+_yawn_at = 0
+_night = 0.0
+_wake_at = -WAKE_F
 _seed = 12345
 
 
@@ -140,16 +195,18 @@ def _rand(n):
 def reset():
     global _frame, _newest, _zone_prev, _from, _to, _slide_at, _view_at, _eye_y
     global _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until
+    global _shades_at, _walk_x, _walk_at, _sit_until, _sat, _yawn_at, _night, _wake_at
     _frame, _newest, _zone_prev, _from, _to = 0, None, None, None, None
     _slide_at, _view_at, _eye_y = -SLIDE_F, 0, 1.0
     _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until = 40, 120, 0, 0, 0
+    _shades_at, _walk_x, _walk_at, _sit_until, _sat = -SHADES_F, None, 20 * FPS, 0, False
+    _yawn_at, _night, _wake_at = 0, 0.0, -WAKE_F
 
 
 def setup():
-    pyxel.set_palette(PALETTE, 0)
-    global _see_through
-    _see_through = None
-    set_see_through(SEE_THROUGH)
+    global _see_through, _bright
+    _see_through, _bright = SEE_THROUGH, 100
+    _apply_palette()
     reset()
 
 
@@ -220,20 +277,30 @@ def trend(readings):
 
 
 def _eyes_state(stale):
-    """open | blink | sleep | wink, and the sideways glance (-1, 0, 1)."""
-    global _blink_at, _glance_at, _glance_dir, _glance_until
+    """open | blink | sleep | wink | shades | yawn | wake, and the sideways glance (-1, 0, 1)."""
+    global _blink_at, _glance_at, _glance_dir, _glance_until, _yawn_at
     if stale:
         return "sleep", 0
     if _frame < _wink_until:
         return "wink", 0
-    if _frame >= _blink_at + 2:
-        _blink_at = _frame + 30 + _rand(50)          # every 3-8 s
+    if _frame < _wake_at + WAKE_F:
+        return "wake", 0
+    if _frame < _shades_at + SHADES_F and _night < 0.5:
+        return "shades", 0
+    slow = 2 if _night >= 0.5 else 1                 # at night everything takes twice as long
+    if _night >= 1.0:
+        if _frame >= _yawn_at + YAWN_F:
+            _yawn_at = _frame + 600 + _rand(600)     # a yawn every 1-2 min
+        if _yawn_at <= _frame:
+            return "yawn", 0
+    if _frame >= _blink_at + 2 * slow:
+        _blink_at = _frame + (30 + _rand(50)) * slow  # every 3-8 s (6-16 s at night)
     if _frame >= _glance_at:
         _glance_dir = 1 if _rand(2) else -1
         _glance_until = _frame + 8 + _rand(8)
         _glance_at = _frame + 80 + _rand(120)        # every 8-20 s
-    glance = _glance_dir if _frame < _glance_until else 0
-    if _blink_at <= _frame < _blink_at + 2:
+    glance = _glance_dir if _frame < _glance_until and slow == 1 else 0
+    if _blink_at <= _frame < _blink_at + 2 * slow:
         return "blink", glance
     return "open", glance
 
@@ -243,17 +310,23 @@ def _face(x, mood, direction, col, eyes, glance):
     target = 1 - direction
     _eye_y += max(-0.25, min(0.25, target - _eye_y))   # glide a row in 4 frames
     row = int(_eye_y + 0.5)
-    if eyes == "sleep":
+    mouth = MOUTHS[mood]
+    if eyes in ("sleep", "yawn") or (eyes == "wake" and _frame < _wake_at + WAKE_F // 2):
         for dx in (0, 1, 3, 4):
             pyxel.pset(x + dx, 2, col)
+        if eyes != "sleep":
+            mouth = YAWN
+    elif eyes == "shades":
+        drop = max(0, 3 - (_frame - _shades_at))     # they slide down into place
+        _glyph(x, 1 - drop, SHADES, col)
     elif eyes == "wink":
         pyxel.pset(x + 1, row, col)
         pyxel.pset(x + 3, row, col)
         pyxel.pset(x + 4, row, col)
-    elif eyes == "open":
+    elif eyes in ("open", "wake"):
         pyxel.pset(x + 1 + glance, row, col)
         pyxel.pset(x + 3 + glance, row, col)
-    for r, line in enumerate(MOUTHS[mood]):
+    for r, line in enumerate(mouth):
         for c in range(FACE_W):
             if line[c] == "1":
                 pyxel.pset(x + c, 4 + r, col)
@@ -321,9 +394,22 @@ def _shown():
     return out
 
 
+def in_range_minutes(readings, low, high):
+    """How long glucose has stayed in range up to the newest reading, in minutes; gaps of more
+    than 15 minutes end the stretch."""
+    if not readings or not (low <= readings[-1][1] <= high):
+        return 0
+    newest = start = readings[-1][0]
+    for t, v in reversed(readings[:-1]):
+        if not (low <= v <= high) or start - t > 15 * 60000:
+            break
+        start = t
+    return (newest - start) / 60000
+
+
 def _track(readings, stale, low, high):
     """Notice a new reading: start the slide, and the wink when it brings glucose into range."""
-    global _newest, _zone_prev, _from, _to, _slide_at, _view_at, _wink_until
+    global _newest, _zone_prev, _from, _to, _slide_at, _view_at, _wink_until, _shades_at
     cols = _columns([v for _, v in readings], W - GRAPH_X)
     newest = readings[-1][0] if readings else None
     if newest != _newest:
@@ -339,6 +425,8 @@ def _track(readings, stale, low, high):
             z = _zone(readings[-1][1], low, high)
             if _zone_prev not in (None, "inrange") and z == "inrange" and not stale:
                 _wink_until = _frame + WINK_F
+            elif not stale and in_range_minutes(readings, low, high) >= SHADES_MIN:
+                _shades_at = _frame
             _zone_prev = z
         _newest = newest
     _to = cols
@@ -359,8 +447,9 @@ def view():
 def _breathe(z, stale):
     if stale:
         return
-    k = 0.6 + 0.4 * (0.5 + 0.5 * math.cos(2 * math.pi * _frame / BREATH_F))
-    rgb = _mix(BASE[BG], BASE[_full(z)], k)
+    period = BREATH_F * (2 if _night >= 0.5 else 1)
+    k = 0.6 + 0.4 * (0.5 + 0.5 * math.cos(2 * math.pi * _frame / period))
+    rgb = _lit(_mix(BASE[BG], BASE[_full(z)], k))
     pyxel.set_palette([rgb], PULSE)
     pyxel.set_palette([_shaded(rgb, _see_through)], SHADE + PULSE)
 
@@ -398,8 +487,41 @@ def _now(readings, stale, low, high, unit):
     return txt, col, _full(z), mood, trend(readings)
 
 
+def _walk(cols, stale):
+    """Move and draw the critter along the tops of the bars, behind the face and number."""
+    global _walk_x, _walk_at, _sit_until, _sat
+    if _walk_x is None:
+        if _frame < _walk_at or stale or _night > 0 or _frame < _slide_at + SLIDE_F:
+            return
+        _walk_x, _sat = 0.0, False
+    n = len(cols)
+    c = int(_walk_x)
+    if c >= n or cols[c] is None:
+        if c >= n:
+            _walk_x = None
+            _walk_at = _frame + WALK_EVERY[0] + _rand(WALK_EVERY[1] - WALK_EVERY[0])
+        else:
+            _walk_x += 1
+        return
+    row = _row(cols[c])
+    nxt = _row(cols[c + 1]) if c + 1 < n and cols[c + 1] is not None else row
+    prv = _row(cols[c - 1]) if c > 0 and cols[c - 1] is not None else row
+    sitting = _frame < _sit_until
+    if not sitting:
+        if not _sat and prv == row == nxt and 3 < c < n - 3 and _rand(12) == 0:
+            _sit_until, _sat, sitting = _frame + 20, True, True
+        else:
+            dy = nxt - row                              # rows grow downward: > 0 is downhill
+            speed = 0.5 / (1 - dy) if dy < 0 else 0.5 * (1 + min(dy, 2) / 2)
+            _walk_x += speed
+    sprite = CRITTER["sit"] if sitting else CRITTER["a" if (_frame // 2) % 2 else "b"]
+    _glyph(GRAPH_X + c - 1, row - 3, sprite, PINK)
+
+
 def _draw_graph(readings, stale, low, high, unit):
-    _bars(_shown(), stale, low, high)
+    cols = _shown()
+    _bars(cols, stale, low, high)
+    _walk(cols, stale)
     txt, col, face_col, mood, direction = _now(readings, stale, low, high, unit)
     eyes, glance = _eyes_state(stale)
     if eyes == "wink":
@@ -415,6 +537,9 @@ def _draw_graph(readings, stale, low, high, unit):
         zy = 6 - (_frame % 32) // 4
         _veil(zx, zy, 3, 3)
         _glyph(zx, zy, ZZZ, GRAY)
+    elif eyes == "wake" and _frame >= _wake_at + WAKE_F // 2 and _frame % 4 < 2:
+        for sx, sy in ((x - 2, 0), (x - 2, 3), (x - 3, 6), (x + width + 1, 0)):
+            pyxel.pset(sx, sy, AMBER)                   # a few rays of morning sun
     elif eyes == "wink" and _frame % 2 == 0:
         for _ in range(3):
             sx = x - 2 + _rand(width + 4)
@@ -449,13 +574,18 @@ def _draw_tir(readings, low, high):
         pyxel.line(GRAPH_X + i, 13, GRAPH_X + i, H - 1, c)
 
 
-def draw(readings, stale, low, high, unit, progress=None):
+def draw(readings, stale, low, high, unit, progress=None, night=0.0):
     """readings: [(epoch_ms, mg_dl)] oldest first. stale: the newest reading is older than
     STALE_MIN minutes, or its age is unknown; the face, number and newest bar then turn grey.
     progress: how far the wait for the next Dexcom fetch has come, 0..1, or None.
+    night: 0 by day .. 1 at night (night mode), see clock.night_level.
     Call once per frame; draws into the frame and the main loop puts it on the screen."""
-    global _frame
+    global _frame, _night, _wake_at
     _frame += 1
+    if _night >= 0.5 > night:
+        _wake_at = _frame                               # good morning
+    _night = night
+    set_night(night)
     _track(readings, stale, low, high)
     pyxel.cls(BG)
     countdown(progress)

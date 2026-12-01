@@ -18,6 +18,14 @@ range. A new value slides the curve into place and grows the newest bar from the
 shade from dark to bright, and the newest top point breathes slowly. Every 30 s the graph gives
 way for 4 s to a large number with a trend arrow, or to the share of the graph's 6 hours spent
 low, in range and high. Nothing flashes or looks like an alarm: the mug has no alarms.
+
+A few times an hour a small pink critter walks along the top of the curve, slowly uphill and
+quickly downhill, and sometimes sits down for a rest. After two hours in range the face puts on
+sunglasses for half a minute. **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the
+hours and the brightness are settings, 0 % turns the display dark) dims the display, slows the
+face down and lets it yawn; in the morning it wakes with a yawn and a few rays of sun. The
+settings page sends the phone's time zone with every save, and the mug follows summer time in
+Europe and North America by itself, so save the form once after updating to 1.4.0.
 Once it runs, no phone or computer has to stay on.
 
 > **Not a medical device.** GlukosMugg is a hobby display. Do not use it for diagnosis or
@@ -127,7 +135,8 @@ beyond a bot token. To run your own copy end to end:
 bot/index.js                  Bubble bot: /bindPixelMug, /installMPY, /settings (en, sv, zh-CN)
 mpy/__main__.py               main loop, BLE settings service, Dexcom polling
 mpy/dexcom.py                 Dexcom Share client (MicroPython)
-mpy/graph.py                  32×16 graph, face and number
+mpy/graph.py                  32×16 graph, face, number and animations
+mpy/clock.py                  local time and summer time for night mode
 mpy/mps.json                  MPS manifest (name, version)
 webapp/                       settings page (Vite), served from GitHub Pages
 scripts/upload-mps.mjs        package mpy/ and upload it to an MPS ID
