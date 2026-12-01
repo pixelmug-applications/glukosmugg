@@ -232,10 +232,11 @@ function render(state) {
     form.elements.region.value = state.region || 'eu';
     setRange(state.low ?? 70, state.high ?? 180, state.unit || 'mmol');
     form.elements.seeThrough.value = String(Math.round((state.seeThrough ?? 40) / 10) * 10);
-    form.elements.night.value = state.night === false ? 'off' : 'on';
-    form.elements.nightStart.value = hhmm(state.nightStart ?? 22 * 60);
-    form.elements.nightEnd.value = hhmm(state.nightEnd ?? 7 * 60);
-    form.elements.nightBright.value = String(Math.round((state.nightBright ?? 40) / 10) * 10);
+    const [nightOn = true, nightStart = 22 * 60, nightEnd = 7 * 60, nightBright = 40] = Array.isArray(state.night) ? state.night : [];
+    form.elements.night.value = nightOn === false ? 'off' : 'on';
+    form.elements.nightStart.value = hhmm(nightStart);
+    form.elements.nightEnd.value = hhmm(nightEnd);
+    form.elements.nightBright.value = String(Math.round(nightBright / 10) * 10);
     form.dataset.filled = '1';
   }
   if (typeof state.mgdl === 'number') {

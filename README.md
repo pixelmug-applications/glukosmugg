@@ -25,7 +25,7 @@ sunglasses for half a minute. **Night mode** (on by default, 22:00–07:00 at 40
 hours and the brightness are settings, 0 % turns the display dark) dims the display, slows the
 face down and lets it yawn; in the morning it wakes with a yawn and a few rays of sun. The
 settings page sends the phone's time zone with every save, and the mug follows summer time in
-Europe and North America by itself, so save the form once after updating to 1.4.0.
+Europe and North America by itself, so save the form once after updating to 1.4.
 Once it runs, no phone or computer has to stay on.
 
 > **Not a medical device.** GlukosMugg is a hobby display. Do not use it for diagnosis or

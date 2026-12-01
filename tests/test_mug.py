@@ -126,6 +126,17 @@ class MugTest(unittest.TestCase):
         self.assertFalse(os.path.exists("settings.json"))
         self.assertEqual(self.m["read_state"]()["status"], "setup")
 
+    def test_state_stays_small_enough_for_bluetooth(self):
+        # 1.4.0 first sent a 283-byte state and the page's connection dropped at once
+        self.assertLessEqual(len(json.dumps(self.m["read_state"]())), self.m["STATE_MAX"])
+        self.login(username="a.rather.long.name@example-mail.com", night=False,
+                   nightStart=1439, nightEnd=1439, nightBright=100, seeThrough=100,
+                   tz={"std": -600, "dst": -540, "rule": "us"}, low=199, high=400, unit="mgdl")
+        self.m["status"] = "error"
+        self.m["readings"][:] = [(NOW - 999 * MINUTE, 399)]
+        state = self.m["read_state"]()
+        self.assertLessEqual(len(json.dumps(state)), self.m["STATE_MAX"], json.dumps(state))
+
     # ------------------------------------------------------------ validation
     def test_invalid_settings_are_rejected_and_nothing_changes(self):
         self.login()
@@ -408,9 +419,8 @@ class MugTest(unittest.TestCase):
         self.assertEqual(self.m["night_level"](), 0.0)
         CLOCK["now"] = day0 + 23 * 3600                            # 00:00 CET
         self.assertEqual(self.m["night_level"](), 1.0)
-        state = self.m["read_state"]()
-        self.assertEqual((state["local"], state["nightStart"], state["nightEnd"], state["nightBright"]),
-                         (0, 23 * 60 + 30, 6 * 60, 10))
+        self.assertEqual(self.m["local_minutes"](), 0)
+        self.assertEqual(self.m["read_state"]()["night"], [True, 23 * 60 + 30, 6 * 60, 10])
         graph = self.m["graph"]
         graph.draw(self.series(120), False, 70, 180, "mmol", None, self.m["night_level"]())
         self.assertEqual(graph._bright, 10)                        # the chosen night brightness

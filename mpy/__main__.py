@@ -210,7 +210,12 @@ def is_stale():
     return age is None or age > graph.STALE_MIN
 
 
+STATE_MAX = 230   # bytes of JSON; larger states make the BLE connection drop right after connecting
+
+
 def read_state():
+    """The state the settings page shows. Keep it small (STATE_MAX): only what the page uses,
+    night mode packed as [on, start, end, brightness]. Never the password."""
     value = readings[-1][1] if readings else None
     age = age_minutes()
     age = None if age is None else int(age)
@@ -220,20 +225,15 @@ def read_state():
         "user": masked(s.get("username", "")),
         "region": s.get("region", "eu"),
         "unit": s.get("unit", "mmol"),
-        "low": s.get("low", 70),
-        "high": s.get("high", 180),
+        "low": int(s.get("low", 70)),
+        "high": int(s.get("high", 180)),
         "seeThrough": s.get("seeThrough", graph.SEE_THROUGH),
-        "night": s.get("night", True),
-        "nightStart": s.get("nightStart", clock.NIGHT_START),
-        "nightEnd": s.get("nightEnd", clock.NIGHT_END),
-        "nightBright": s.get("nightBright", graph.NIGHT_BRIGHT),
-        "local": local_minutes(),
+        "night": [s.get("night", True), s.get("nightStart", clock.NIGHT_START),
+                  s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT)],
         "status": status,
-        "error": last_error,
         "mgdl": value,
         "ageMin": age,
         "stale": is_stale(),
-        "count": len(readings),
     }
 
 
