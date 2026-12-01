@@ -88,9 +88,15 @@ has to run once, to post an **Open settings** button that carries the mug's bind
    login.
 
 **After a power cut** the mug shows its clock: an installed MPS stays on the mug but does not
-start by itself. Open the same **Open settings** button and tap **Install or start the app on the
-mug**; the stored copy starts and the saved login is still there. Close the page afterwards:
-while a phone is connected over Bluetooth the mug pauses its Dexcom checks.
+start by itself (yet; Jeejio plans an auto-start option in a firmware update). Start it again in
+either of two ways; the stored copy starts and the saved login is still there:
+
+- **On the mug, no phone needed:** swipe across the touch area below the display until the
+  Python icon appears, with a small blinking triangle pointing down beneath it. Press and hold
+  the touch area below the triangle until GlukosMugg starts.
+- **From the phone:** open the same **Open settings** button and tap **Install or start the app
+  on the mug**. Close the page afterwards: while a phone is connected over Bluetooth the mug
+  pauses its Dexcom checks.
 
 The mug holds one MPS at a time, so installing another app replaces GlukosMugg.
 
