@@ -35,9 +35,9 @@ FONT = {
 }
 
 
-# Behind the face and number the graph shows through a dark veil: 70 % transparent, so every
-# colour there is drawn at 70 % brightness from a second, shaded copy of the palette.
-SEE_THROUGH = 0.7
+# Behind the face and number the graph shows through a dark veil: 50 % transparent, so every
+# colour there is drawn at 50 % brightness from a second, shaded copy of the palette.
+SEE_THROUGH = 0.5
 SHADE = len(PALETTE)          # colour i behind the veil is index SHADE + i
 
 
@@ -51,7 +51,7 @@ def setup():
 
 
 def _veil(x, y, w, h):
-    """Darken what is already drawn in the box to 70 %, so the bars stay visible behind text."""
+    """Darken what is already drawn in the box to 50 %, so the bars stay visible behind text."""
     for yy in range(max(0, y), min(H, y + h)):
         for xx in range(max(0, x), min(W, x + w)):
             c = pyxel.pget(xx, yy)
