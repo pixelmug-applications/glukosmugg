@@ -122,6 +122,10 @@ const unitSel = form.elements.unit;
 const params = new URLSearchParams(globalThis.location.search);
 const mpsId = params.get('mps_id') || import.meta.env.VITE_MPS_ID || '';
 const mpsVersion = params.get('mps_version') || import.meta.env.VITE_MPS_VERSION || '';
+// In a Studio test run the code is on the mug only because Studio uploaded it; an install
+// from this page goes through the cloud, asks for the non-existent "local-debug" package and
+// stops the running app. Only offer the button for a real, deployed MPS ID.
+if (!mpsId || mpsId === 'local-debug') installBtn.hidden = true;
 
 let webapp;
 let client;
