@@ -85,7 +85,7 @@ async function secretKey() {
   console.log(`Key: ${key.length} characters (BubbleBot shows about 40, split over two lines).`);
   if (!key) throw new Error('The key is empty.');
   if (/^\d+$/.test(key)) throw new Error('That is a number, probably the MPS ID. Copy the grey box after "Secret Key:" instead. Nothing was uploaded.');
-  if (key.length < 30 || key.length > 80) throw new Error('That does not look like a whole key. Copy the grey box after "Secret Key:" (both lines). Nothing was uploaded.');
+  if (key.length < 30 || key.length > 60) throw new Error('That does not look like the key (${key.length} characters; it has about 43). Copy only the grey box after "Secret Key:" (both lines), or the whole BubbleBot message. Nothing was uploaded.');
   return key;
 }
 
