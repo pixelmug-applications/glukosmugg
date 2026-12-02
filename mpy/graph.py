@@ -23,8 +23,8 @@
 #     (a setting) the night shows a dimmed clock with the glucose value under it instead
 #   - after an hour in range it hums now and then; snow in December, a hat on Christmas Eve,
 #     flowers on Midsummer Eve and fireworks at New Year (extras.py)
-#   - the two rightmost columns are a forecast: dotted bars where the slope of the last
-#     20 minutes leads in 10 and 20 minutes (forecast.py)
+#   - the two rightmost columns are a forecast, in violet so it never looks measured: dotted
+#     bars where the slope of the last 20 minutes leads in 10 and 20 minutes (forecast.py)
 #   - with two people the graph switches between them with a small letter in the corner, and the
 #     night clock shows both values; the countdown bar turns amber while a backup source is used
 # None of it is an alarm: the mug has no alarms, and nothing flashes for a low value.
@@ -48,10 +48,11 @@ TREND_RATE = 1.0        # mg/dL per minute; Dexcom calls anything slower "flat"
 
 # 0 bg, 1 band, 2 low, 3 lowDim, 4 inrange, 5 inrangeDim, 6 high, 7 highDim, 8 white, 9 gray, 10 amber,
 # 11 blue (Bluetooth connected), 12 light grey (time to the next value), 13 pink (the critter),
-# 14 mint (its friend)
+# 14 mint (its friend), 15 violet and 16 dark violet (the forecast, unlike any measured value)
 BASE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0x781818, 0x3CDC5A, 0x186028, 0xFAC828, 0x785C10,
-        0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4, 0xFF8FB0, 0x64E6D2]
+        0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4, 0xFF8FB0, 0x64E6D2, 0xC070FF, 0x6A35A0]
 BG, BAND, RED, WHITE, GRAY, AMBER, BLUE, LIGHT, PINK, MINT = 0, 1, 2, 8, 9, 10, 11, 12, 13, 14
+VIOLET, VIOLET_DIM = 15, 16
 GRAPH_X = 1             # the graph's first column; column 0 holds the countdown bar
 FORECAST_W = 2          # the last two columns hold the forecast ...
 DATA_W = W - GRAPH_X - FORECAST_W   # ... and the 6 hours of readings the 29 before them

@@ -1,5 +1,5 @@
 # forecast.py — the two columns right of the newest bar: where glucose is heading in 10 and
-# 20 minutes if it keeps the slope of the last 20 minutes, drawn as dotted bars.
+# 20 minutes if it keeps the slope of the last 20 minutes, drawn as dotted violet bars.
 # Kept apart from graph.py so each module compiles in less memory on the mug; it draws with
 # graph.py's colours, imported when first drawn (graph.py imports this module).
 
@@ -33,7 +33,8 @@ def predict(readings):
 
 
 def draw(readings, stale, low, high):
-    """The two columns right of the newest bar: dotted bars to the forecast, in its zone's colour."""
+    """The two columns right of the newest bar: dotted violet bars to the forecast. Violet is no
+    zone's colour, so the forecast never looks like a measured value."""
     import graph as g
     if stale:
         return
@@ -44,7 +45,6 @@ def draw(readings, stale, low, high):
         v = values[k]
         x = g.GRAPH_X + g.DATA_W + k
         top = g._row(v)
-        z = g._zone(v, low, high)
         for y in range(top + 2, g.H, 2):
-            g.pyxel.pset(x, y, g._dim(z))
-        g.pyxel.pset(x, top, g._full(z))
+            g.pyxel.pset(x, y, g.VIOLET_DIM)
+        g.pyxel.pset(x, top, g.VIOLET)

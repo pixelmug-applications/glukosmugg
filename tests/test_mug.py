@@ -848,7 +848,8 @@ class MugTest(unittest.TestCase):
         self.frames(rising, graph.SLIDE_F + 2)
         for x, v in ((30, 170), (31, 190)):
             column = [micropyxel.frame[y * 32 + x] for y in range(16)]
-            self.assertEqual(column.index(6 if v > 180 else 4), graph._row(v))   # its top, in its zone's colour
+            self.assertEqual(column.index(graph.VIOLET), graph._row(v))   # its top, in violet
+            self.assertFalse({2, 4, 6} & set(column))                # never a zone's colour
             self.assertIn(graph.BG, column[graph._row(v) + 1:])     # dotted, not solid
         self.frames(rising, 1, stale=True)
         self.assertEqual({micropyxel.frame[y * 32 + 31] for y in range(16)}, {graph.BG})
