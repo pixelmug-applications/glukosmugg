@@ -41,6 +41,10 @@ wait_from = None     # ticks_ms when that wait began (for the countdown bar)
 fetch_now = False    # set by new settings: test the login even while a phone is connected
 connected = False
 last_ok = None       # ticks_ms of the last successful Dexcom fetch (ages readings without a clock)
+days = {}            # local day -> [readings, in range], today and yesterday, for the critter's friend
+counted = 0          # epoch ms of the newest reading counted in days
+GOOD_DAY = 0.7       # a good day: at least 70 % of yesterday's readings in range ...
+GOOD_DAY_N = 200     # ... out of at least this many (288 in a full day)
 
 
 # ---------------------------------------------------------------- clock and settings
@@ -182,13 +186,19 @@ def age_minutes():
     return time.ticks_diff(time.ticks_ms(), last_ok) / 60000
 
 
-def local_minutes():
-    """Minutes since local midnight, or None without a synced clock or a time zone."""
+def today():
+    """(local day, minutes since local midnight), or None without a synced clock or a time zone."""
     tz = (settings or {}).get("tz")
     now = now_ms()
     if tz is None or now is None:
         return None
-    return clock.local_minutes(now, tz)
+    return clock.local_day(now, tz)
+
+
+def local_minutes():
+    """Minutes since local midnight, or None without a synced clock or a time zone."""
+    when = today()
+    return None if when is None else when[1]
 
 
 def night_level():
@@ -196,9 +206,10 @@ def night_level():
     s = settings or {}
     if not s.get("night", True):
         return 0.0
-    minutes = local_minutes()
-    if minutes is None:
+    when = today()
+    if when is None or clock.new_year(when[0], when[1]):    # not during the fireworks
         return 0.0
+    day, minutes = when
     return clock.night_level(minutes, s.get("nightStart", clock.NIGHT_START), s.get("nightEnd", clock.NIGHT_END))
 
 
@@ -262,6 +273,7 @@ def fetch():
         last_error = ""
         if got:
             print("glucose", got[-1][1], "mg/dL, n =", len(got))
+        count_days(got)
         wait = poll_wait(got)
     except dexcom.AuthError as error:
         # stop here until new settings arrive: repeated wrong passwords lock the Dexcom account
@@ -279,6 +291,30 @@ def fetch():
     next_fetch = None if wait is None else time.ticks_add(wait_from, wait)
     if ble.ready:
         ble.publish_state()
+
+
+def count_days(got):
+    """Count readings per local day, then let the critter's friend come along if yesterday was
+    a good day. Kept in memory only: after a restart it takes a full day again."""
+    global counted
+    tz = (settings or {}).get("tz")
+    if tz is None or not got:
+        return
+    low, high = settings["low"], settings["high"]
+    for t, v in got:
+        if t > counted:
+            d = clock.local_day(t, tz)[0]
+            if d not in days:
+                days[d] = [0, 0]
+            days[d][0] += 1
+            days[d][1] += 1 if low <= v <= high else 0
+    counted = max(counted, got[-1][0])
+    newest = clock.local_day(got[-1][0], tz)[0]
+    for d in list(days):
+        if d < newest - 1:
+            del days[d]
+    y = days.get(newest - 1)
+    graph.set_friend(y is not None and y[0] >= GOOD_DAY_N and y[1] >= GOOD_DAY * y[0])
 
 
 def poll_wait(got):
@@ -328,7 +364,7 @@ def draw(rt):
         graph.set_night(night_level())        # status words dim at night too
     if readings and settings:
         graph.draw(readings, is_stale(), settings["low"], settings["high"], settings["unit"],
-                   progress(), night_level())
+                   progress(), night_level(), today())
     elif status == "setup":
         graph.message("SETUP")
     elif status == "auth":

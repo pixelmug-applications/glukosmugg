@@ -61,11 +61,22 @@ def _summer(secs, tz):
     return start <= secs < end
 
 
+def local_day(now_ms, tz):
+    """(local date as days since 1970-01-01, minutes since local midnight 0..1439)."""
+    secs = now_ms // 1000
+    secs += (tz["dst"] if _summer(secs, tz) else tz["std"]) * 60
+    return secs // DAY_S, (secs % DAY_S) // 60
+
+
 def local_minutes(now_ms, tz):
     """Minutes since local midnight, 0..1439."""
-    secs = now_ms // 1000
-    offset = tz["dst"] if _summer(secs, tz) else tz["std"]
-    return ((secs + offset * 60) // 60) % 1440
+    return local_day(now_ms, tz)[1]
+
+
+def new_year(day, minutes):
+    """The first 20 minutes of 1 January: fireworks, and night mode steps aside."""
+    _, m, d = civil_from_days(day)
+    return m == 1 and d == 1 and minutes < 20
 
 
 NIGHT_START = 22 * 60    # defaults; both are settings

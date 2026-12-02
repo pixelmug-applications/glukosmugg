@@ -331,16 +331,16 @@ class MugTest(unittest.TestCase):
         seen = set()
         for _ in range(400):
             self.frames(readings, 1)
-            if graph._walk_x is None and seen:
+            if graph.critter._x is None and seen:
                 break
-            if graph._walk_x is not None:
-                seen.add(int(graph._walk_x))
+            if graph.critter._x is not None:
+                seen.add(int(graph.critter._x))
                 if graph.view() == "graph":
                     self.assertIn(graph.PINK, micropyxel.frame)
         self.assertLessEqual(min(seen), 1)                        # from the left edge
         self.assertGreaterEqual(max(seen), 29)                    # across the whole graph
-        self.assertIsNone(graph._walk_x)
-        self.assertGreaterEqual(graph._walk_at - graph._frame, graph.WALK_EVERY[0])
+        self.assertIsNone(graph.critter._x)
+        self.assertGreaterEqual(graph.critter._at - graph._frame, graph.critter.WALK_EVERY[0])
 
     def test_critter_walks_in_front_of_the_face_on_a_high_curve(self):
         graph = self.m["graph"]
@@ -349,7 +349,7 @@ class MugTest(unittest.TestCase):
         shown = 0
         for _ in range(300):
             self.frames(readings, 1)
-            if graph._walk_x is not None and graph.view() == "graph":
+            if graph.critter._x is not None and graph.view() == "graph":
                 shown += micropyxel.frame.count(graph.PINK) >= 4
         self.assertGreater(shown, 8 * graph.FPS)                  # in full view most of ~10 s
 
@@ -360,7 +360,7 @@ class MugTest(unittest.TestCase):
             for _ in range(60 * graph.FPS):
                 graph.draw(self.series(120), kwargs.get("stale", False), 70, 180, "mmol",
                            None, kwargs.get("night", 0.0))
-            self.assertIsNone(graph._walk_x, kwargs)
+            self.assertIsNone(graph.critter._x, kwargs)
 
     def test_sunglasses_after_two_hours_in_range(self):
         graph = self.m["graph"]
@@ -442,6 +442,113 @@ class MugTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.send(bad)
 
+
+    # ------------------------------------------------------------ critter tricks, calendar, humming
+    def walk(self, rows, face=40, friend=False, frames=600):
+        """Run one walk of the critter over fixed bar tops; returns every frame's draws and greet."""
+        critter = self.m["graph"].critter
+        critter.reset()
+        seen = []
+        for f in range(critter.FIRST_WALK, critter.FIRST_WALK + frames):
+            draws, greet = critter.step(f, rows, face, False, friend)
+            seen.append((draws, greet))
+            if critter._x is None:
+                break
+        return seen
+
+    def test_critter_jumps_up_a_step_and_sleds_down_a_slope(self):
+        critter = self.m["graph"].critter
+        rows = [11] * 8 + [5] * 8 + [7, 9, 11, 13] + [13] * 11
+        seen = self.walk(rows)
+        poses = [d for draws, _ in seen for d in draws if d[3] == "critter"]
+        jumps = [d for d in poses if d[2] == critter.SPRITES["jump"]]
+        self.assertTrue(jumps)
+        self.assertLess(min(d[1] for d in jumps), 5 - 3)          # above the step it lands on
+        self.assertTrue(any(d[3] == "sled" for draws, _ in seen for d in draws))
+
+    def test_critter_waves_to_the_face_and_it_winks_back(self):
+        graph = self.m["graph"]
+        seen = self.walk([9] * 31, face=12)
+        greeting = [draws for draws, greet in seen if greet]
+        self.assertGreaterEqual(len(greeting), graph.critter.WAVE_F - 1)
+        self.assertLessEqual(greeting[0][0][0] + 1 + 3, 12)       # just left of the face
+        self.assertTrue(any(d[2] == graph.critter.SPRITES["wave"] for draws in greeting for d in draws))
+        self.assertEqual(graph._eyes_state(False, True)[0], "greet")
+
+    def test_friend_comes_from_the_other_side_and_they_meet(self):
+        seen = self.walk([9] * 31, friend=True)
+        kinds = [{d[3] for d in draws} for draws, _ in seen]
+        self.assertIn("friend", kinds[0])
+        first = [d for d in seen[0][0] if d[3] == "friend"][0]
+        self.assertGreaterEqual(first[0], 28)                     # starts at the right edge
+        self.assertTrue(any("heart" in k for k in kinds))
+        self.assertFalse(any("friend" in k for k in [{d[3] for d in draws} for draws, _ in self.walk([9] * 31)]))
+
+    def test_a_good_day_yesterday_brings_the_friend(self):
+        self.login(tz={"std": 60, "dst": 120, "rule": "eu"})
+        clock, graph = self.m["clock"], self.m["graph"]
+        midnight = (clock.days_from_civil(2026, 12, 2) * 86400 - 3600) * 1000   # 00:00 CET
+        for in_range, expected in ((0.8, True), (0.5, False)):
+            with self.subTest(in_range=in_range):
+                self.m["days"].clear()
+                self.m["counted"] = 0
+                day = [(midnight - (288 - i) * 5 * MINUTE, 120 if i < 288 * in_range else 250)
+                       for i in range(288)]
+                self.m["count_days"](day + [(midnight + 5 * MINUTE, 120)])
+                self.assertEqual(graph._friend, expected)
+
+    def at(self, y, mo, d, minutes=12 * 60):
+        return self.m["clock"].days_from_civil(y, mo, d), minutes
+
+    def test_snow_in_december_and_a_hat_on_christmas_eve(self):
+        graph, extras = self.m["graph"], self.m["graph"].extras
+        readings = self.series(120)
+        for _ in range(extras.FIRST_SNOW + 200):
+            graph.draw(readings, False, 70, 180, "mmol", None, 0.0, self.at(2026, 12, 24))
+        self.assertTrue(extras._flakes or extras._caps)
+        self.assertIn(graph.RED, micropyxel.frame[:32])           # the hat along the top row
+        graph.reset()
+        for _ in range(extras.FIRST_SNOW + 200):
+            graph.draw(readings, False, 70, 180, "mmol", None, 0.0, self.at(2026, 11, 24))
+        self.assertFalse(extras._flakes or extras._caps)
+        self.assertNotIn(graph.RED, micropyxel.frame[:32])
+
+    def test_flowers_on_midsummer_eve(self):
+        graph = self.m["graph"]
+        for date, flowers in (((2027, 6, 25), True), ((2027, 6, 24), False)):   # Friday, Thursday
+            graph.reset()
+            graph.draw(self.series(120), False, 70, 180, "mmol", None, 0.0, self.at(*date))
+            self.assertEqual(graph.PINK in micropyxel.frame[:32], flowers, date)
+
+    def test_fireworks_at_new_year_and_night_mode_steps_aside(self):
+        graph = self.m["graph"]
+        seen = set()
+        for _ in range(100):
+            graph.draw(self.series(120), False, 70, 180, "mmol", None, 0.0, self.at(2027, 1, 1, 5))
+            seen.update(micropyxel.frame)
+        self.assertTrue({graph.MINT, graph.BLUE, graph.PINK} & seen)
+        graph.reset()
+        graph.draw(self.series(120), False, 70, 180, "mmol", None, 0.0, self.at(2027, 1, 1, 30))
+        self.assertNotIn(graph.MINT, micropyxel.frame)
+        self.login(tz={"std": 60, "dst": 120, "rule": "eu"})
+        CLOCK["now"] = self.m["clock"].days_from_civil(2027, 1, 1) * 86400 - 3600 + 5 * 60   # 00:05 CET
+        self.assertEqual(self.m["night_level"](), 0.0)
+        CLOCK["now"] += 30 * 60                                   # 00:35: night again
+        self.assertEqual(self.m["night_level"](), 1.0)
+
+    def test_humming_after_an_hour_in_range(self):
+        graph, extras = self.m["graph"], self.m["graph"].extras
+        for in_range_from, hums in ((60, False), (55, True)):   # index of the first in-range value
+            graph.reset()
+            readings = [(NOW - (71 - i) * 5 * MINUTE, 120 if i >= in_range_from else 250) for i in range(72)]
+            for _ in range(extras.FIRST_TUNE + 30):
+                graph.draw(readings, False, 70, 180, "mmol")
+            self.assertEqual(extras._tune > 0, hums, in_range_from)
+
+    def test_extras_use_the_graph_palette(self):
+        graph, extras = self.m["graph"], self.m["graph"].extras
+        self.assertEqual((extras.RED, extras.GREEN, extras.WHITE, extras.AMBER, extras.BLUE, extras.PINK, extras.MINT),
+                         (graph.RED, 4, graph.WHITE, graph.AMBER, graph.BLUE, graph.PINK, graph.MINT))
 
 if __name__ == "__main__":
     unittest.main()
