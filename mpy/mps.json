@@ -1,9 +1,9 @@
 {
   "name": "glukosmugg",
-  "version": "1.4.2",
+  "version": "1.5.0",
   "description": "Dexcom glucose graph fetched and drawn on the PixelMug S1; login set over Bluetooth",
   "dependencies": [
     { "name": "micropyxel", "version": ">=1.0.0" }
   ],
-  "date": "2026-12-01"
+  "date": "2026-12-02"
 }

@@ -14,17 +14,22 @@
 #   - the newest top point breathes slowly
 #   - every 30 s the graph gives way for 4 s to a large number with a trend arrow, and next
 #     time to the share of the graph's 6 hours that was in range
-#   - every few minutes a small pink critter walks along the top of the curve: slowly uphill,
-#     quickly downhill, and now and then it sits down for a rest on a flat stretch; it walks in
-#     front of the face and number, so a high curve does not hide it
+#   - every few minutes a small pink critter walks along the top of the curve, in front of the
+#     face and number: it jumps up steep steps, sleds down steep slopes, rests, waves to the
+#     face, and on the day after a good day meets a friend (critter.py)
 #   - after two hours in range the face puts on sunglasses for half a minute
 #   - at night (night mode, by default 22-07 local time at 40 %) the display dims, the face moves slower and yawns, and
 #     in the morning it wakes with a big yawn and a few rays of sun
+#   - after an hour in range it hums now and then; snow in December, a hat on Christmas Eve,
+#     flowers on Midsummer Eve and fireworks at New Year (extras.py)
 # None of it is an alarm: the mug has no alarms, and nothing flashes for a low value.
 
 import math
 
 import micropyxel as pyxel
+
+import critter
+import extras
 
 W, H = 32, 16
 MGDL_PER_MMOL = 18.0182
@@ -35,10 +40,11 @@ TREND_MIN = 10          # compare with a reading at least this many minutes olde
 TREND_RATE = 1.0        # mg/dL per minute; Dexcom calls anything slower "flat"
 
 # 0 bg, 1 band, 2 low, 3 lowDim, 4 inrange, 5 inrangeDim, 6 high, 7 highDim, 8 white, 9 gray, 10 amber,
-# 11 blue (Bluetooth connected), 12 light grey (time to the next value), 13 pink (the critter)
+# 11 blue (Bluetooth connected), 12 light grey (time to the next value), 13 pink (the critter),
+# 14 mint (its friend)
 BASE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0x781818, 0x3CDC5A, 0x186028, 0xFAC828, 0x785C10,
-        0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4, 0xFF8FB0]
-BG, BAND, RED, WHITE, GRAY, AMBER, BLUE, LIGHT, PINK = 0, 1, 2, 8, 9, 10, 11, 12, 13
+        0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4, 0xFF8FB0, 0x64E6D2]
+BG, BAND, RED, WHITE, GRAY, AMBER, BLUE, LIGHT, PINK, MINT = 0, 1, 2, 8, 9, 10, 11, 12, 13, 14
 GRAPH_X = 1             # the graph's first column; column 0 holds the countdown bar
 
 ZONES = ("low", "inrange", "high")
@@ -87,11 +93,7 @@ ARROWS = {   # 5 x 7, for the large-number view
     -1: ("..1..", "..1..", "..1..", "..1..", "1.1.1", ".111.", "..1.."),
 }
 ZZZ = ("111", ".1.", "111")
-CRITTER = {   # 3 x 3: two walking steps and sitting
-    "a": (".1.", "111", "1.1"),
-    "b": (".1.", "111", ".1."),
-    "sit": ("...", ".1.", "111"),
-}
+KINDS = {"critter": PINK, "sled": AMBER, "friend": MINT, "heart": RED}
 SHADES = ("11111", "11.11")   # sunglasses over the eye rows 1-2
 YAWN = (".111.", ".111.")     # an open mouth
 
@@ -112,8 +114,7 @@ BREATH_F = 30           # the newest top point breathes once every 3 s
 WINK_F = 20             # wink and sparkle for 2 s
 SHADES_F = 30 * FPS     # sunglasses for 30 s ...
 SHADES_MIN = 120        # ... after this many minutes in range
-WALK_EVERY = (240 * FPS, 480 * FPS)    # the critter walks every 4-8 min
-WALK_SPEED = 0.3                        # columns per frame on the flat: about 10 s across
+HUM_MIN = 60            # it hums after this many minutes in range
 YAWN_F = 15             # a yawn lasts 1.5 s
 WAKE_F = 30             # the morning wake-up lasts 3 s
 NIGHT_BRIGHT = 40       # brightness at night, percent (a setting)
@@ -177,10 +178,8 @@ _glance_dir = 0
 _glance_until = 0
 _wink_until = 0
 _shades_at = -SHADES_F  # frame the sunglasses went on
-_walk_x = None          # the critter's column while it walks, else None
-_walk_at = 20 * FPS     # frame of the next walk (the first one soon after start)
-_sit_until = 0
-_sat = False
+_hum = False            # in range for HUM_MIN at the newest value
+_friend = False         # the critter's friend comes along (the day after a good day)
 _yawn_at = 0
 _night = 0.0
 _wake_at = -WAKE_F
@@ -197,12 +196,20 @@ def _rand(n):
 def reset():
     global _frame, _newest, _zone_prev, _from, _to, _slide_at, _view_at, _eye_y
     global _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until
-    global _shades_at, _walk_x, _walk_at, _sit_until, _sat, _yawn_at, _night, _wake_at
+    global _shades_at, _hum, _yawn_at, _night, _wake_at
     _frame, _newest, _zone_prev, _from, _to = 0, None, None, None, None
     _slide_at, _view_at, _eye_y = -SLIDE_F, 0, 1.0
     _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until = 40, 120, 0, 0, 0
-    _shades_at, _walk_x, _walk_at, _sit_until, _sat = -SHADES_F, None, 20 * FPS, 0, False
+    _shades_at, _hum = -SHADES_F, False
     _yawn_at, _night, _wake_at = 0, 0.0, -WAKE_F
+    critter.reset()
+    extras.reset()
+
+
+def set_friend(on):
+    """The critter's friend comes along on its walks (main decides: yesterday was a good day)."""
+    global _friend
+    _friend = bool(on)
 
 
 def setup():
@@ -278,13 +285,15 @@ def trend(readings):
     return 0
 
 
-def _eyes_state(stale):
-    """open | blink | sleep | wink | shades | yawn | wake, and the sideways glance (-1, 0, 1)."""
+def _eyes_state(stale, greet=False):
+    """open | blink | sleep | wink | greet | shades | yawn | wake, and the sideways glance."""
     global _blink_at, _glance_at, _glance_dir, _glance_until, _yawn_at
     if stale:
         return "sleep", 0
     if _frame < _wink_until:
         return "wink", 0
+    if greet:
+        return "greet", 0                           # winks back at the waving critter
     if _frame < _wake_at + WAKE_F:
         return "wake", 0
     if _frame < _shades_at + SHADES_F and _night < 0.5:
@@ -321,7 +330,7 @@ def _face(x, mood, direction, col, eyes, glance):
     elif eyes == "shades":
         drop = max(0, 3 - (_frame - _shades_at))     # they slide down into place
         _glyph(x, 1 - drop, SHADES, col)
-    elif eyes == "wink":
+    elif eyes in ("wink", "greet"):
         pyxel.pset(x + 1, row, col)
         pyxel.pset(x + 3, row, col)
         pyxel.pset(x + 4, row, col)
@@ -411,7 +420,7 @@ def in_range_minutes(readings, low, high):
 
 def _track(readings, stale, low, high):
     """Notice a new reading: start the slide, and the wink when it brings glucose into range."""
-    global _newest, _zone_prev, _from, _to, _slide_at, _view_at, _wink_until, _shades_at
+    global _newest, _zone_prev, _from, _to, _slide_at, _view_at, _wink_until, _shades_at, _hum
     cols = _columns([v for _, v in readings], W - GRAPH_X)
     newest = readings[-1][0] if readings else None
     if newest != _newest:
@@ -425,9 +434,11 @@ def _track(readings, stale, low, high):
         _view_at = _frame                               # show the graph while it moves
         if readings:
             z = _zone(readings[-1][1], low, high)
+            minutes = in_range_minutes(readings, low, high)
+            _hum = not stale and minutes >= HUM_MIN
             if _zone_prev not in (None, "inrange") and z == "inrange" and not stale:
                 _wink_until = _frame + WINK_F
-            elif not stale and in_range_minutes(readings, low, high) >= SHADES_MIN:
+            elif not stale and minutes >= SHADES_MIN:
                 _shades_at = _frame
             _zone_prev = z
         _newest = newest
@@ -489,48 +500,22 @@ def _now(readings, stale, low, high, unit):
     return txt, col, _full(z), mood, trend(readings)
 
 
-def _walk(cols, stale):
-    """Move the critter along the tops of the bars; returns where to draw it, or None."""
-    global _walk_x, _walk_at, _sit_until, _sat
-    if _walk_x is None:
-        if _frame < _walk_at or stale or _night > 0 or _frame < _slide_at + SLIDE_F:
-            return None
-        _walk_x, _sat = 0.0, False
-    n = len(cols)
-    c = int(_walk_x)
-    if c >= n or cols[c] is None:
-        if c >= n:
-            _walk_x = None
-            _walk_at = _frame + WALK_EVERY[0] + _rand(WALK_EVERY[1] - WALK_EVERY[0])
-        else:
-            _walk_x += 1
-        return None
-    row = _row(cols[c])
-    nxt = _row(cols[c + 1]) if c + 1 < n and cols[c + 1] is not None else row
-    prv = _row(cols[c - 1]) if c > 0 and cols[c - 1] is not None else row
-    sitting = _frame < _sit_until
-    if not sitting:
-        if not _sat and prv == row == nxt and 3 < c < n - 3 and _rand(12) == 0:
-            _sit_until, _sat, sitting = _frame + 20, True, True
-        else:
-            dy = nxt - row                              # rows grow downward: > 0 is downhill
-            speed = WALK_SPEED / (1 - dy) if dy < 0 else WALK_SPEED * (1 + min(dy, 2) / 2)
-            _walk_x += speed
-    sprite = CRITTER["sit"] if sitting else CRITTER["a" if (_frame // 2) % 2 else "b"]
-    return GRAPH_X + c - 1, max(0, row - 3), sprite      # at the top edge on a very high curve
-
-
-def _draw_graph(readings, stale, low, high, unit):
+def _draw_graph(readings, stale, low, high, unit, when):
     cols = _shown()
     _bars(cols, stale, low, high)
-    critter = _walk(cols, stale)
+    tops = [None if v is None else _row(v) for v in cols]
+    if extras.snowing(when):
+        extras.snow(_frame, tops, GRAPH_X)
     txt, col, face_col, mood, direction = _now(readings, stale, low, high, unit)
-    eyes, glance = _eyes_state(stale)
-    if eyes == "wink":
-        mood = "smile"
     width = FACE_W + 2 + _text_width(txt)
     x = GRAPH_X + (W - GRAPH_X - width) // 2
+    quiet = stale or _night > 0 or _frame < _slide_at + SLIDE_F
+    walk, greet = critter.step(_frame, tops, x - GRAPH_X, quiet, _friend)
+    eyes, glance = _eyes_state(stale, greet)
+    if eyes in ("wink", "greet"):
+        mood = "smile"
     _veil(x - 1, 0, width + 2, 7)   # the graph shows through, dimmed, behind face and number
+    extras.dress(x, when)
     _face(x, mood, direction, face_col, eyes, glance)
     _text(x + FACE_W + 2, 1, txt, col)
     if eyes == "sleep":
@@ -548,8 +533,9 @@ def _draw_graph(readings, stale, low, high, unit):
             sy = _rand(8)
             if pyxel.pget(sx, sy) in (BG,) or pyxel.pget(sx, sy) >= SHADE:
                 pyxel.pset(sx, sy, WHITE if _rand(2) else AMBER)
-    if critter:
-        _glyph(critter[0], critter[1], critter[2], PINK)   # in front, so it climbs over the face
+    extras.notes(_frame, x, _hum and not stale and _night < 0.5)
+    for cx, cy, glyph, kind in walk:                    # in front, so it climbs over the face
+        _glyph(GRAPH_X + cx, cy, glyph, KINDS[kind])
 
 
 def _draw_big(readings, stale, low, high, unit):
@@ -578,11 +564,13 @@ def _draw_tir(readings, low, high):
         pyxel.line(GRAPH_X + i, 13, GRAPH_X + i, H - 1, c)
 
 
-def draw(readings, stale, low, high, unit, progress=None, night=0.0):
+def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None):
     """readings: [(epoch_ms, mg_dl)] oldest first. stale: the newest reading is older than
     STALE_MIN minutes, or its age is unknown; the face, number and newest bar then turn grey.
     progress: how far the wait for the next Dexcom fetch has come, 0..1, or None.
     night: 0 by day .. 1 at night (night mode), see clock.night_level.
+    when: (local day, minutes since local midnight) from clock.local_day, or None without a
+    synced clock; it brings the snow, hat, flowers and fireworks.
     Call once per frame; draws into the frame and the main loop puts it on the screen."""
     global _frame, _night, _wake_at
     _frame += 1
@@ -599,7 +587,9 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0):
     elif v == "tir":
         _draw_tir(readings, low, high)
     else:
-        _draw_graph(readings, stale, low, high, unit)
+        _draw_graph(readings, stale, low, high, unit, when)
+    if extras.new_year(when):
+        extras.fireworks(_frame)
 
 
 def message(text, col=AMBER):

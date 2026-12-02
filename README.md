@@ -21,8 +21,15 @@ low, in range and high. Nothing flashes or looks like an alarm: the mug has no a
 
 Every 4–8 minutes a small pink critter walks along the top of the curve, slowly uphill and
 quickly downhill, and sometimes sits down for a rest; it takes about ten seconds and walks in
-front of the face and number. The first walk comes 20 seconds after the app starts. After two hours in range the face puts on
-sunglasses for half a minute. **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the
+front of the face and number. The first walk comes 20 seconds after the app starts. It takes a
+run-up and jumps up steep steps, rides a sled down steep slopes, and waves to the face as it
+passes, and the face winks back. On the day after a good day (at least 70 % of yesterday's
+readings in range) a mint-green friend comes from the other side and they meet with a heart;
+the mug counts the days itself, so after a restart that takes a full day again. After an hour
+in range the face now and then hums a few rising notes, and after two hours it puts on
+sunglasses for half a minute. In December a little snow falls now and then and settles on the
+bars; on Christmas Eve the face wears a red hat, on Midsummer Eve a crown of flowers, and the
+first 20 minutes of the new year have fireworks (night mode steps aside for them). **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the
 hours and the brightness are settings, 0 % turns the display dark) dims the display, slows the
 face down and lets it yawn; in the morning it wakes with a yawn and a few rays of sun. The
 settings page sends the phone's time zone with every save, and the mug follows summer time in
@@ -137,7 +144,9 @@ bot/index.js                  Bubble bot: /bindPixelMug, /installMPY, /settings 
 mpy/__main__.py               main loop, BLE settings service, Dexcom polling
 mpy/dexcom.py                 Dexcom Share client (MicroPython)
 mpy/graph.py                  32×16 graph, face, number and animations
-mpy/clock.py                  local time and summer time for night mode
+mpy/clock.py                  local time and summer time for night mode and the calendar
+mpy/critter.py                the critter's walk, jumps, sled, wave and friend
+mpy/extras.py                 snow, hat, flowers, fireworks and the humming notes
 mpy/mps.json                  MPS manifest (name, version)
 webapp/                       settings page (Vite), served from GitHub Pages
 scripts/upload-mps.mjs        package mpy/ and upload it to an MPS ID
