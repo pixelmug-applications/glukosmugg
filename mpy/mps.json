@@ -1,10 +1,18 @@
 {
   "name": "glukosmugg",
-  "version": "1.9.0",
-  "description": "Glucose graph from Dexcom Share, LibreLinkUp or Nightscout, fetched and drawn on the PixelMug S1, with the weather; logins set over Bluetooth",
+  "version": "1.10.0",
+  "description": "Glucose graph from Dexcom Share, LibreLinkUp or Nightscout, fetched and drawn on the PixelMug S1, with the weather, taps and pouring sand; logins set over Bluetooth",
   "dependencies": [
     {
       "name": "micropyxel",
+      "version": ">=1.0.0"
+    },
+    {
+      "name": "g_sensor",
+      "version": ">=1.0.0"
+    },
+    {
+      "name": "pixel_dust",
       "version": ">=1.0.0"
     }
   ],
