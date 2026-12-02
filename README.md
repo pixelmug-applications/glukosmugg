@@ -1,8 +1,10 @@
 # GlukosMugg
 
-Your Dexcom glucose graph on a PixelMug S1 Pro or S1 Lite, fetched and drawn by the mug itself.
+Your glucose graph on a PixelMug S1 Pro or S1 Lite, fetched and drawn by the mug itself, from
+**Dexcom Share**, **LibreLinkUp** (FreeStyle Libre 2 and 3) or a **Nightscout** site (which covers
+most other CGM setups: xDrip+, Juggluco, AAPS, Loop, and bridges for Medtronic and Eversense).
 
-The mug logs in to Dexcom Share,
+The mug logs in to the source,
 reads the last 6 hours once per sensor reading (every 5 minutes, 20 s after the
 next reading is due) and draws a 32×16 graph: one bar per column, and at the top a small face
 and the current value. The face's colour and mouth show where the value is (green smile in
@@ -10,7 +12,17 @@ range, yellow straight mouth high, red frown low) and its eyes look up while glu
 down while it falls. Everything turns grey when the newest value is older than 16 minutes. Behind the face and number
 the graph shows through a dark panel; how much (40 % by default) is a setting on the settings page.
 The leftmost column is a light-grey bar that fills from the bottom up while the mug waits to
-fetch the next value, and starts empty again after each fetch.
+fetch the next value, and starts empty again after each fetch. The two rightmost columns are a
+**forecast**: dotted bars where glucose would be in 10 and 20 minutes if it kept the slope of the
+last 20 minutes, in the colour of the zone it would be in (only a guess, and left out when the
+value is old or the data has gaps).
+
+Each person can have a **backup source**: a Nightscout site the mug asks when the main source
+does not answer (or has rejected the login). The countdown bar turns amber while the backup is
+used, and the mug goes back to the main source as soon as it answers. The mug can also **follow
+two people**: it takes turns showing them, one full round of views each, with each one's letter
+(light grey for the first, mint for the second) in the top-left corner; it stays on the one who
+is low while the other is not, and at night the clock shows both values side by side.
 
 The display is animated: the face blinks and glances around, sleeps (closed eyes, a rising "z")
 when the value is old, and winks with a short sparkle when a new value brings glucose back into
@@ -48,13 +60,23 @@ Once it runs, no phone or computer has to stay on.
 | Part | Where it runs | What it does |
 | --- | --- | --- |
 | `bot/` | Studio (or your server) | `/bindPixelMug`, `/installMPY`, `/settings` (opens the settings page) |
-| `webapp/` | Bubble App on the phone | Dexcom login, region, unit and range, sent to the mug over Bluetooth |
-| `mpy/` | The mug (MicroPython) | `dexcom.py` Share client, `graph.py` drawing, `__main__.py` loop + Bluetooth |
+| `webapp/` | Bubble App on the phone | Sources and logins for one or two people, unit and range, sent to the mug over Bluetooth |
+| `mpy/` | The mug (MicroPython) | `dexcom.py`, `libre.py`, `nightscout.py` clients, `graph.py` drawing, `__main__.py` loop + Bluetooth |
 
-**Where the login lives.** The settings page sends it over Bluetooth (BLE app id
-`GlukosMugg`, config `settings`) straight to the mug, which keeps it in `settings.json` in
-its own flash. It never goes through the bot, Studio or any server, and it is not part of the
-code. The page only ever gets a masked username back (`to***@example.com`), never the password.
+**Where the logins live.** The settings page sends them over Bluetooth (BLE app id
+`GlukosMugg`, config `settings`) straight to the mug, which keeps them in `settings.json` in
+its own flash. They never go through the bot, Studio or any server, and they are not part of the
+code. The page only ever gets a masked username or the site's host name back
+(`to***@example.com`, `my.site.example`), never a password or token.
+
+**The sources.** Dexcom Share and LibreLinkUp are the follower services of Dexcom's and Abbott's
+apps, used the way those apps use them; both can change without notice. For LibreLinkUp, use a
+follower account (invite it from the FreeStyle Libre app) and pick which of the people it follows
+to show; its 15-minute history is filled in to the graph's 5-minute steps between neighbours.
+For Nightscout, give the site's address and, unless anyone may read it, an access token
+(`readable-…`, sent as `?token=`) or the API secret (sent as its SHA-1). The mug reads
+`/api/v1/entries/sgv.txt` line by line straight from the connection and keeps one value per 5
+minutes, so 1-minute sensors do not fill its memory.
 A reinstall may wipe the mug's files; it then shows **SETUP** until you send the form again.
 
 ## On the mug
@@ -62,10 +84,11 @@ A reinstall may wipe the mug's files; it then shows **SETUP** until you send the
 | Screen | Meaning |
 | --- | --- |
 | `SETUP` | No login yet: open `/settings` |
-| `LOGIN` | Logging in to Dexcom |
+| `LOGIN` | Logging in |
 | graph + number | Working |
-| `LOGIN?` (red) | Dexcom rejected the login. The mug stops trying (repeated wrong passwords lock the account) until new settings are saved |
-| `ERROR` (red) | Dexcom could not be reached; retries after 30 s, 1, 2 and 5 min |
+| `LOGIN?` (red) | The source rejected the login or token. The mug stops asking it (repeated wrong passwords lock the account) until new settings are saved; a backup source is still asked |
+| `ERROR` (red) | The source could not be reached; retries after 30 s, 1, 2 and 5 min |
+| amber countdown bar | The values come from the backup source |
 | blue top-left pixel | A phone is connected over Bluetooth |
 
 While a phone is connected the mug only polls Bluetooth (an HTTPS call blocks for a few
@@ -79,7 +102,7 @@ whether they work.
    `PATH=/opt/homebrew/bin:$PATH "/Applications/PixelMug Studio.app/Contents/MacOS/PixelMug Studio"`.
 2. **Start agent**. Keep the computer, the phone and the mug on the same network.
 3. In the Bubble chat with the bot: `/bindPixelMug` (once), then `/installMPY`. The mug shows `SETUP`.
-4. `/settings` → **Connect to the mug** → enter the Dexcom login → **Save on the mug**.
+4. `/settings` → **Connect to the mug** → choose the source and enter its login → **Save on the mug**.
 
 **The settings page is served from GitHub Pages**
 (`https://tommyeneroth.github.io/pixelmug-glucose-bot/settings/`), not from Studio: it has to open
@@ -121,7 +144,7 @@ either of two ways; the stored copy starts and the saved login is still there:
   the touch area below the triangle until GlukosMugg starts.
 - **From the phone:** open the same **Open settings** button and tap **Install or start the app
   on the mug**. Close the page afterwards: while a phone is connected over Bluetooth the mug
-  pauses its Dexcom checks.
+  pauses its glucose checks.
 
 The mug holds one MPS at a time, so installing another app replaces GlukosMugg.
 
@@ -143,13 +166,19 @@ beyond a bot token. To run your own copy end to end:
 
 ```
 bot/index.js                  Bubble bot: /bindPixelMug, /installMPY, /settings (en, sv, zh-CN)
-mpy/__main__.py               main loop, BLE settings service, Dexcom polling
+mpy/__main__.py               main loop, BLE settings service, which person to show
+mpy/config.py                 checks the settings from the page (people, sources, display)
+mpy/feeds.py                  one person's source, backup, readings and polling
+mpy/cgm.py                    what the sources share: errors and the 5-minute grid
 mpy/dexcom.py                 Dexcom Share client (MicroPython)
+mpy/libre.py                  LibreLinkUp client
+mpy/nightscout.py             Nightscout client (reads the text list line by line)
 mpy/graph.py                  32×16 graph, face, number and animations
+mpy/forecast.py               the dotted forecast in the two rightmost columns
 mpy/clock.py                  local time and summer time for night mode and the calendar
 mpy/critter.py                the critter's walk, jumps, sled, wave and friend
 mpy/extras.py                 snow, hat, flowers, fireworks and the humming notes
-mpy/views.py                  large number with the time, time in range, night clock
+mpy/views.py                  large number with the time, time in range, night clock, letter
 mpy/mps.json                  MPS manifest (name, version)
 webapp/                       settings page (Vite), served from GitHub Pages
 scripts/upload-mps.mjs        package mpy/ and upload it to an MPS ID
@@ -167,11 +196,17 @@ runs `tests/test_mug.py` under CPython with the stand-ins in `tests/stubs/` for 
 page exists in English, Swedish and Chinese. The tests cover what matters most for a glucose
 display:
 
-- the password is stored only in the mug's `settings.json` and never appears in what the mug
-  reports back, and empty fields keep the stored login;
+- passwords and tokens are stored only in the mug's `settings.json` and never appear in what the
+  mug reports back, and empty fields keep the stored login;
 - invalid settings are rejected and leave the saved ones unchanged;
-- a rejected login stops all further Dexcom calls until new settings arrive;
-- the mug asks Dexcom at most once per sensor reading, and pauses while a phone is connected;
+- a rejected login or token stops all further calls to that source until new settings arrive;
+- Nightscout tokens and API secrets, LibreLinkUp's region redirect and account-id, and the
+  thinning and filling of readings to the graph's 5-minute steps;
+- the backup source takes over when the main one fails, and hands back when it answers;
+- two people take turns on the display, it stays on the one who is low, and the state the page
+  reads stays under the Bluetooth limit;
+- the forecast follows the slope and is left out for old values and gaps;
+- the mug asks each source at most once per sensor reading, and pauses while a phone is connected;
 - old values turn grey after 16 minutes, also when the mug's clock is not set yet;
 - the see-through panel follows its setting.
 
@@ -194,21 +229,24 @@ The settings page and the bot are in English, Swedish and Simplified Chinese.
 approved by any regulator. Do not use it for diagnosis or treatment, or to decide on insulin, food
 or other doses. Your CGM app or receiver and its alarms always come first.
 
-**Values can be late, missing or wrong.** Dexcom Share uploads readings with a delay, and the mug
-depends on Wi-Fi and on Dexcom's servers. The mug shows a grey face and number when the newest
+**Values can be late, missing or wrong.** The sources upload readings with a delay, the forecast is
+only a straight line through the last 20 minutes, and the mug depends on Wi-Fi and on the
+sources' servers. The mug shows a grey face and number when the newest
 value is older than 16 minutes. It ages values by their own timestamp, or, while its clock is not set yet (for example right
 after a power cut), by the time since the last successful fetch on its own timer, so a value
 that is not being refreshed still turns grey. It has no alarms and does not warn about highs or lows.
 
-**Privacy.** The Dexcom Share login goes from the settings page to the mug over Bluetooth and is
-stored on the mug, unencrypted, in `settings.json`. The mug talks directly to Dexcom; the login and
-the glucose values never pass through the bot, Studio, GitHub or any other server. The settings
-page only ever gets a masked username back, never the password. Remove the login (the settings
-page's "Remove the login from the mug") before giving the mug away.
+**Privacy.** The logins and tokens go from the settings page to the mug over Bluetooth and are
+stored on the mug, unencrypted, in `settings.json`. The mug talks directly to the sources; the
+logins and the glucose values never pass through the bot, Studio, GitHub or any other server. The
+settings page only ever gets a masked username or host name back, never a password or token.
+Remove the logins (the settings page's "Remove the logins from the mug") before giving the mug
+away.
 
-**Trademarks.** GlukosMugg is not made by, affiliated with or endorsed by Dexcom, Inc. Dexcom and
-Dexcom Share are trademarks of Dexcom, Inc. The mug uses the Dexcom Share service, which can change
-or stop working at any time. PixelMug is a product of Jeejio.
+**Trademarks.** GlukosMugg is not made by, affiliated with or endorsed by Dexcom, Inc., Abbott or
+the Nightscout project. Dexcom and Dexcom Share are trademarks of Dexcom, Inc.; FreeStyle Libre
+and LibreLinkUp are trademarks of Abbott. The mug uses their follower services, which can change or
+stop working at any time. PixelMug is a product of Jeejio.
 
 **No warranty.** Provided as is under the MIT License (see `LICENSE`), without
 warranty of any kind. Use at your own risk.

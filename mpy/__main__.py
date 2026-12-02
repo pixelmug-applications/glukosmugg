@@ -1,13 +1,18 @@
-# GlukosMugg on the mug — fetches Dexcom Share directly on the PixelMug S1 and draws the
-# 6-hour graph with the current value. No phone or computer is needed once it runs.
+# GlukosMugg on the mug — fetches glucose directly on the PixelMug S1 and draws the 6-hour graph
+# with the current value. No phone or computer is needed once it runs.
 #
-# The Dexcom login is set from the Bubble WebApp over Bluetooth (BleAppService "GlukosMugg",
-# config "settings") and kept in settings.json on the mug. It never passes through a server.
+# Sources: Dexcom Share, LibreLinkUp or a Nightscout site (dexcom.py, libre.py, nightscout.py;
+# only the ones in use are imported). A person can also have a Nightscout site as a backup, asked
+# when the main source fails. The mug can follow two people: it switches between them, shows
+# each one's letter, and stays on the one who is low.
+#
+# The settings are sent from the Bubble WebApp over Bluetooth (BleAppService "GlukosMugg",
+# config "settings") and kept in settings.json on the mug. They never pass through a server.
 # A reinstall may wipe the file; the mug then shows SETUP until the form is sent again.
 #
-# One loop does everything: BLE is polled every frame; Dexcom is fetched (a blocking HTTPS
-# call of a few seconds) only while no phone is connected, plus one immediate test login
-# right after new settings arrive so the form can say whether they work.
+# One loop does everything: BLE is polled every frame; a source is asked (a blocking HTTPS call
+# of a few seconds) only while no phone is connected, plus one immediate test right after new
+# settings arrive so the form can say whether they work.
 
 import json
 import os
@@ -17,30 +22,22 @@ import micropyxel as pyxel
 from maopaoBleApp import BleAppService
 
 import clock
-import dexcom
+import config
+import feeds as feeds_mod
 import graph
 
 APP_ID = "GlukosMugg"
 SETTINGS = "settings.json"
-CGM_MS = 300000                       # the sensor sends a reading every 5 min
-AFTER_MS = 20000                      # ask this long after a reading is due, so it has arrived
-MIN_GAP_MS = 240000                   # never ask Dexcom more often than every 4 min
-RETRY_MS = (30000, 60000, 120000, 300000)   # bounded back-off after failures
 UNIX_2000 = 946684800
 
 ble = BleAppService(APP_ID)
 
-settings = None      # dict with username, password, region, unit, low, high (mg/dL)
-share = None         # DexcomShare built from settings
-readings = []        # [(epoch_ms, mg_dl)] oldest first
-status = "setup"     # setup | login | ok | error | auth
-last_error = ""
-failures = 0
-next_fetch = None    # ticks_ms when the next fetch is due (None = now)
-wait_from = None     # ticks_ms when that wait began (for the countdown bar)
-fetch_now = False    # set by new settings: test the login even while a phone is connected
+
+settings = None      # dict with people, unit, low, high (mg/dL) and the display settings
+feeds = []           # one Feed per person
+shown = 0            # the person on the display
+last_view = "graph"
 connected = False
-last_ok = None       # ticks_ms of the last successful Dexcom fetch (ages readings without a clock)
 days = {}            # local day -> [readings, in range], today and yesterday, for the critter's friend
 counted = 0          # epoch ms of the newest reading counted in days
 GOOD_DAY = 0.7       # a good day: at least 70 % of yesterday's readings in range ...
@@ -61,10 +58,10 @@ def now_ms():
 def load_settings():
     try:
         with open(SETTINGS, "r") as f:
-            value = json.load(f)
+            value = config.migrate(json.load(f))
     except (OSError, ValueError):
         return None
-    return value if value.get("username") and value.get("password") else None
+    return value if value.get("people") else None
 
 
 def save_settings(value):
@@ -79,89 +76,25 @@ def save_settings(value):
 
 
 def use_settings(value):
-    global settings, share, readings, status, failures, next_fetch, last_error, last_ok
+    global settings, feeds, shown
     settings = value
-    last_ok = None
     graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
     graph.set_night_brightness((value or {}).get("nightBright", graph.NIGHT_BRIGHT))
     graph.set_night_clock((value or {}).get("nightClock", True))
-    readings = []
-    failures = 0
-    next_fetch = None
-    last_error = ""
-    if value is None:
-        share = None
-        status = "setup"
-    else:
-        share = dexcom.DexcomShare(value["username"], value["password"], value.get("region", "eu"))
-        status = "login"
-
-
-def masked(user):
-    """'tommy@example.com' -> 'to***@example.com' — enough to recognise, not to reuse."""
-    if not user:
-        return ""
-    at = user.find("@")
-    head = user if at < 0 else user[:at]
-    tail = "" if at < 0 else user[at:]
-    return head[:2] + "***" + tail
+    feeds = [feeds_mod.Feed(p) for p in value["people"]] if value else []
+    shown = 0
+    days.clear()
 
 
 # ---------------------------------------------------------------- BLE handlers
-def _number(value, name, lo, hi):
-    if type(value) not in (int, float) or not (lo <= value <= hi):
-        raise ValueError(name + " out of range")
-    return float(value)
-
-
 def apply_settings(path, meta):
-    """config 'settings' from the WebApp. Empty username/password keep the stored ones."""
-    global fetch_now
+    """config 'settings' from the WebApp: people (one or two) and the display settings."""
     with open(path, "r") as f:
         incoming = json.load(f)
-    if not isinstance(incoming, dict):
-        raise ValueError("settings must be an object")
-    old = settings or {}
-    username = str(incoming.get("username") or "").strip() or old.get("username", "")
-    password = str(incoming.get("password") or "") or old.get("password", "")
-    if not username or not password:
-        raise ValueError("username and password are required")
-    region = incoming.get("region", old.get("region", "eu"))
-    unit = incoming.get("unit", old.get("unit", "mmol"))
-    if region not in ("eu", "us"):
-        raise ValueError("region must be eu or us")
-    if unit not in ("mmol", "mgdl"):
-        raise ValueError("unit must be mmol or mgdl")
-    see = _number(incoming.get("seeThrough", old.get("seeThrough", graph.SEE_THROUGH)), "seeThrough", 0, 100)
-    night = incoming.get("night", old.get("night", True))
-    if night not in (True, False):
-        raise ValueError("night must be true or false")
-    night_start = int(_number(incoming.get("nightStart", old.get("nightStart", clock.NIGHT_START)), "nightStart", 0, 1439))
-    night_end = int(_number(incoming.get("nightEnd", old.get("nightEnd", clock.NIGHT_END)), "nightEnd", 0, 1439))
-    night_clock = incoming.get("nightClock", old.get("nightClock", True))
-    if night_clock not in (True, False):
-        raise ValueError("nightClock must be true or false")
-    night_bright = int(_number(incoming.get("nightBright", old.get("nightBright", graph.NIGHT_BRIGHT)), "nightBright", 0, 100))
-    tz = incoming.get("tz", old.get("tz"))
-    if tz is not None:
-        if not isinstance(tz, dict) or tz.get("rule") not in ("eu", "us", "none"):
-            raise ValueError("tz must have rule eu, us or none")
-        tz = {"std": int(_number(tz.get("std"), "tz.std", -720, 840)),
-              "dst": int(_number(tz.get("dst"), "tz.dst", -720, 840)), "rule": tz["rule"]}
-    low = _number(incoming.get("low", old.get("low", 70)), "low", 40, 200)
-    high = _number(incoming.get("high", old.get("high", 180)), "high", 80, 400)
-    if low >= high:
-        raise ValueError("low must be below high")
-    value = {"username": username, "password": password, "region": region,
-             "unit": unit, "low": low, "high": high, "seeThrough": int(see), "night": night,
-             "nightStart": night_start, "nightEnd": night_end, "nightBright": night_bright,
-             "nightClock": night_clock}
-    if tz is not None:
-        value["tz"] = tz
+    value = config.check(incoming, settings or {})
     save_settings(value)
     use_settings(value)
-    fetch_now = True
-    print("settings saved for", masked(username), region, unit, low, high)
+    print("settings saved for", ", ".join(p["src"] for p in value["people"]), value["unit"])
     return {"saved": True}
 
 
@@ -175,20 +108,20 @@ def forget(params, context):
     return {"forgotten": True}
 
 
-def age_minutes():
-    """Minutes since the newest reading, or None without readings.
+def age_minutes(feed):
+    """Minutes since the person's newest reading, or None without readings.
 
     With a synced clock this is the reading's own age. Without one (for example right after a
     power cut, before the clock is set) it falls back to the time since the last successful
     fetch, counted with the mug's own timer, so old values still turn grey when fetches fail."""
-    if not readings:
+    if not feed.readings:
         return None
     now = now_ms()
     if now is not None:
-        return (now - readings[-1][0]) / 60000
-    if last_ok is None:
+        return (now - feed.readings[-1][0]) / 60000
+    if feed.last_ok is None:
         return None
-    return time.ticks_diff(time.ticks_ms(), last_ok) / 60000
+    return time.ticks_diff(time.ticks_ms(), feed.last_ok) / 60000
 
 
 def today():
@@ -218,29 +151,37 @@ def night_level():
     return clock.night_level(minutes, s.get("nightStart", clock.NIGHT_START), s.get("nightEnd", clock.NIGHT_END))
 
 
-def is_stale():
+def is_stale(feed):
     """True when the newest reading is too old to trust, or its age cannot be told at all."""
-    if not readings:
+    if not feed.readings:
         return False
-    age = age_minutes()
+    age = age_minutes(feed)
     return age is None or age > graph.STALE_MIN
 
 
 STATE_MAX = 230   # bytes of JSON; larger states make the BLE connection drop right after connecting
 
 
+def _person_state(feed):
+    """[source, who, status, mg/dL, age, backup, letter, region or idx]: source d/l/n, who the
+    masked login or site, age in minutes (the page greys values older than graph.STALE_MIN),
+    backup 0 none / 1 set / 2 in use."""
+    p = feed.person
+    value = feed.readings[-1][1] if feed.readings else None
+    age = age_minutes(feed)
+    return [p["src"][0], config.masked(p.get("user") or p.get("url")), feed.status,
+            None if value is None else int(value), None if age is None else min(999, int(age)),
+            0 if not feed.backup else (2 if feed.via_backup else 1),
+            p.get("name", ""), p.get("region", p.get("idx", 0))]
+
+
 def read_state():
     """The state the settings page shows. Keep it small (STATE_MAX): only what the page uses,
-    night mode packed as [on, start, end, brightness, clock] with 1/0 for on/off. Never the
-    password."""
-    value = readings[-1][1] if readings else None
-    age = age_minutes()
-    age = None if age is None else int(age)
+    each person packed as a list (_person_state), night mode as [on, start, end, brightness,
+    clock] with 1/0 for on/off. Never a password or token."""
     s = settings or {}
     return {
-        "configured": settings is not None,
-        "user": masked(s.get("username", "")),
-        "region": s.get("region", "eu"),
+        "p": [_person_state(f) for f in feeds],
         "unit": s.get("unit", "mmol"),
         "low": int(s.get("low", 70)),
         "high": int(s.get("high", 180)),
@@ -248,10 +189,6 @@ def read_state():
         "night": [int(s.get("night", True)), s.get("nightStart", clock.NIGHT_START),
                   s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT),
                   int(s.get("nightClock", True))],
-        "status": status,
-        "mgdl": value,
-        "ageMin": age,
-        "stale": is_stale(),
     }
 
 
@@ -265,44 +202,19 @@ def on_disconnect(conn, reason):
     connected = False
 
 
-# ---------------------------------------------------------------- Dexcom
-def fetch():
-    global readings, status, failures, next_fetch, last_error, fetch_now, last_ok, wait_from
-    fetch_now = False
-    if share is None or status == "auth":
-        return
-    try:
-        got = share.readings()
-        readings = got
-        last_ok = time.ticks_ms()
-        status = "ok"
-        failures = 0
-        last_error = ""
-        if got:
-            print("glucose", got[-1][1], "mg/dL, n =", len(got))
-        count_days(got)
-        wait = poll_wait(got)
-    except dexcom.AuthError as error:
-        # stop here until new settings arrive: repeated wrong passwords lock the Dexcom account
-        status = "auth"
-        last_error = str(error)
-        print("dexcom login rejected")
-        wait = None
-    except Exception as error:
-        status = "error" if not readings else "ok"
-        last_error = repr(error)[:60]
-        print("dexcom error:", last_error)
-        wait = RETRY_MS[min(failures, len(RETRY_MS) - 1)]
-        failures += 1
-    wait_from = time.ticks_ms()
-    next_fetch = None if wait is None else time.ticks_add(wait_from, wait)
+# ---------------------------------------------------------------- fetching
+def fetch(i=0):
+    """Ask person i's source (or its backup); count the first person's days for the friend."""
+    feed = feeds[i]
+    if feeds_mod.fetch(feed, now_ms()) and i == 0:
+        count_days(feed.readings)
     if ble.ready:
         ble.publish_state()
 
 
 def count_days(got):
-    """Count readings per local day, then let the critter's friend come along if yesterday was
-    a good day. Kept in memory only: after a restart it takes a full day again."""
+    """Count the first person's readings per local day, then let the critter's friend come along
+    if yesterday was a good day. Kept in memory only: after a restart it takes a full day again."""
     global counted
     tz = (settings or {}).get("tz")
     if tz is None or not got:
@@ -324,59 +236,86 @@ def count_days(got):
     graph.set_friend(y is not None and y[0] >= GOOD_DAY_N and y[1] >= GOOD_DAY * y[0])
 
 
-def poll_wait(got):
-    """One Dexcom call per sensor reading: wait until 20 s after the next reading is due
-    (newest reading + 5 min), and never less than 4 min, so it averages one call per 5 min."""
-    now = now_ms()
-    if not got or now is None:
-        return CGM_MS
-    wait = got[-1][0] + CGM_MS + AFTER_MS - now
-    while wait < MIN_GAP_MS:
-        wait += CGM_MS
-    return min(wait, CGM_MS + MIN_GAP_MS)   # a clock off by minutes must not stall the graph
-
-
 def due():
-    if share is None or status == "auth":
-        return False
-    if fetch_now:
-        return True
-    if connected:
-        return False
-    return next_fetch is None or time.ticks_diff(time.ticks_ms(), next_fetch) >= 0
+    """The index of a person whose source should be asked now, or None."""
+    for i, feed in enumerate(feeds):
+        if feed.status == "auth" and feed.backup is None:
+            continue
+        if feed.now:
+            return i
+        if connected:
+            continue
+        if feed.next_fetch is None or time.ticks_diff(time.ticks_ms(), feed.next_fetch) >= 0:
+            return i
+    return None
 
 
-def progress():
-    """0..1 of the wait until the next Dexcom fetch, for the countdown bar; None while
-    nothing is scheduled (a phone is connected, or the login was rejected)."""
-    if connected or status == "auth" or next_fetch is None or wait_from is None:
+def progress(i=0):
+    """0..1 of the wait until person i's next fetch, for the countdown bar; None while nothing
+    is scheduled (a phone is connected, or the login was rejected)."""
+    if i >= len(feeds):
         return None
-    total = time.ticks_diff(next_fetch, wait_from)
+    feed = feeds[i]
+    if connected or feed.next_fetch is None or feed.wait_from is None:
+        return None
+    total = time.ticks_diff(feed.next_fetch, feed.wait_from)
     if total <= 0:
         return 1.0
-    done = time.ticks_diff(time.ticks_ms(), wait_from)
+    done = time.ticks_diff(time.ticks_ms(), feed.wait_from)
     return max(0.0, min(1.0, done / total))
+
+
+def _low(feed):
+    return bool(feed.readings) and not is_stale(feed) and feed.readings[-1][1] < settings["low"]
+
+
+def pick():
+    """Which person to show: with two, take turns after each full round of views (graph, large
+    number, graph, time in range), but stay on the one who is low while the other is not."""
+    global shown, last_view
+    have = [i for i, f in enumerate(feeds) if f.readings]
+    if len(have) < 2:
+        shown = have[0] if have else 0
+        return shown
+    view = graph.view()
+    lows = [i for i in have if _low(feeds[i])]
+    if len(lows) == 1:
+        shown = lows[0]
+    elif last_view == "tir" and view == "graph":
+        shown = 1 - shown
+    last_view = view
+    return shown
 
 
 # ---------------------------------------------------------------- loop
 def update(rt):
     ble.poll()
     ble.process_pending_config(max_items=1)
-    if due():
-        fetch()
+    i = due()
+    if i is not None:
+        fetch(i)
 
 
 def draw(rt):
-    if not (readings and settings):
+    feed = feeds[pick()] if feeds else None
+    if not (feed and feed.readings):
         graph.set_night(night_level())        # status words dim at night too
-    if readings and settings:
-        graph.draw(readings, is_stale(), settings["low"], settings["high"], settings["unit"],
-                   progress(), night_level(), today())
-    elif status == "setup":
+    if feed and feed.readings:
+        s = settings
+        two = len(feeds) > 1
+        other = None
+        if two:
+            f2 = feeds[1 - shown]
+            other = (f2.readings, is_stale(f2)) if f2.readings else None
+        graph.draw(feed.readings, is_stale(feed), s["low"], s["high"], s["unit"],
+                   progress(shown), night_level(), today(),
+                   who=(shown, feed.person.get("name", "")) if two else None,
+                   other=other, backup=feed.via_backup)
+    elif feed is None:
         graph.message("SETUP")
-    elif status == "auth":
+    elif feed.status == "auth":
         graph.message("LOGIN?", graph.RED)
-    elif status == "error":
+    elif feed.status == "error":
         graph.message("ERROR", graph.RED)
     else:
         graph.message("LOGIN")

@@ -23,6 +23,10 @@
 #     (a setting) the night shows a dimmed clock with the glucose value under it instead
 #   - after an hour in range it hums now and then; snow in December, a hat on Christmas Eve,
 #     flowers on Midsummer Eve and fireworks at New Year (extras.py)
+#   - the two rightmost columns are a forecast: dotted bars where the slope of the last
+#     20 minutes leads in 10 and 20 minutes (forecast.py)
+#   - with two people the graph switches between them with a small letter in the corner, and the
+#     night clock shows both values; the countdown bar turns amber while a backup source is used
 # None of it is an alarm: the mug has no alarms, and nothing flashes for a low value.
 
 import math
@@ -31,6 +35,7 @@ import micropyxel as pyxel
 
 import critter
 import extras
+import forecast
 import views
 
 W, H = 32, 16
@@ -48,6 +53,8 @@ BASE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0x781818, 0x3CDC5A, 0x186028, 0xFAC828, 0x
         0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4, 0xFF8FB0, 0x64E6D2]
 BG, BAND, RED, WHITE, GRAY, AMBER, BLUE, LIGHT, PINK, MINT = 0, 1, 2, 8, 9, 10, 11, 12, 13, 14
 GRAPH_X = 1             # the graph's first column; column 0 holds the countdown bar
+FORECAST_W = 2          # the last two columns hold the forecast ...
+DATA_W = W - GRAPH_X - FORECAST_W   # ... and the 6 hours of readings the 29 before them
 
 ZONES = ("low", "inrange", "high")
 GRAD_STEPS = 5          # bar shades per zone, from the dim colour up to 60 % of the bright one
@@ -187,6 +194,8 @@ _night_clock = True     # at night show a clock instead of the graph (a setting)
 _yawn_at = 0
 _night = 0.0
 _wake_at = -WAKE_F
+_who = None             # (index, letter) of the person shown, with two people
+_slots = {}             # person index -> (_newest, _zone_prev, _hum) while the other is shown
 _seed = 12345
 
 
@@ -200,8 +209,9 @@ def _rand(n):
 def reset():
     global _frame, _newest, _zone_prev, _from, _to, _slide_at, _view_at, _eye_y
     global _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until
-    global _shades_at, _hum, _yawn_at, _night, _wake_at
-    _frame, _newest, _zone_prev, _from, _to = 0, None, None, None, None
+    global _shades_at, _hum, _yawn_at, _night, _wake_at, _who
+    _frame, _newest, _zone_prev, _from, _to, _who = 0, None, None, None, None, None
+    _slots.clear()
     _slide_at, _view_at, _eye_y = -SLIDE_F, 0, 1.0
     _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until = 40, 120, 0, 0, 0
     _shades_at, _hum = -SHADES_F, False
@@ -387,14 +397,14 @@ def fmt(mgdl, unit):
     return "%.1f" % (mgdl / MGDL_PER_MMOL)
 
 
-def countdown(progress):
+def countdown(progress, col=LIGHT):
     """Column 0: light grey from the bottom up, empty right after a fetch and full just before
     the next one (progress 0..1). None, while polling is paused, leaves the column empty."""
     if progress is None:
         return
     n = min(H, int(max(0.0, progress) * (H + 1)))
     for i in range(n):
-        pyxel.pset(0, H - 1 - i, LIGHT)
+        pyxel.pset(0, H - 1 - i, col)
 
 
 # ---------------------------------------------------------------- frame logic
@@ -431,7 +441,7 @@ def in_range_minutes(readings, low, high):
 def _track(readings, stale, low, high):
     """Notice a new reading: start the slide, and the wink when it brings glucose into range."""
     global _newest, _zone_prev, _from, _to, _slide_at, _view_at, _wink_until, _shades_at, _hum
-    cols = _columns([v for _, v in readings], W - GRAPH_X)
+    cols = _columns([v for _, v in readings], DATA_W)
     newest = readings[-1][0] if readings else None
     if newest != _newest:
         if _newest is None:
@@ -453,6 +463,23 @@ def _track(readings, stale, low, high):
             _zone_prev = z
         _newest = newest
     _to = cols
+
+
+def _switch(who):
+    """Another person on the display: keep each one's newest value, zone and humming apart, so a
+    switch neither winks nor restarts the views, and slide the curve over to the new one."""
+    global _who, _newest, _zone_prev, _hum, _from, _slide_at
+    key = None if who is None else who[0]
+    if key == (None if _who is None else _who[0]):
+        _who = who
+        return
+    if _who is not None:
+        _slots[_who[0]] = (_newest, _zone_prev, _hum)
+    _newest, _zone_prev, _hum = _slots.get(key, (None, None, False))
+    if _newest is not None:
+        _from = _shown()
+        _slide_at = _frame
+    _who = who
 
 
 def view():
@@ -513,6 +540,8 @@ def _now(readings, stale, low, high, unit):
 def _draw_graph(readings, stale, low, high, unit, when):
     cols = _shown()
     _bars(cols, stale, low, high)
+    if _frame >= _slide_at + SLIDE_F:
+        forecast.draw(readings, stale, low, high)
     tops = [None if v is None else _row(v) for v in cols]
     if extras.snowing(when):
         extras.snow(_frame, tops, GRAPH_X)
@@ -546,15 +575,20 @@ def _draw_graph(readings, stale, low, high, unit, when):
     extras.notes(_frame, x, _hum and not stale and _night < 0.5)
     for cx, cy, glyph, kind in walk:                    # in front, so it climbs over the face
         _glyph(GRAPH_X + cx, cy, glyph, KINDS[kind])
+    views.letter(_who, 0)
 
 
-def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None):
+def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, who=None,
+         other=None, backup=False):
     """readings: [(epoch_ms, mg_dl)] oldest first. stale: the newest reading is older than
     STALE_MIN minutes, or its age is unknown; the face, number and newest bar then turn grey.
     progress: how far the wait for the next Dexcom fetch has come, 0..1, or None.
     night: 0 by day .. 1 at night (night mode), see clock.night_level.
     when: (local day, minutes since local midnight) from clock.local_day, or None without a
     synced clock; it brings the snow, hat, flowers and fireworks.
+    who: (index, letter) of the person shown when the mug follows two, else None; other: the
+    other person's (readings, stale) for the night clock, or None. backup: the values come from
+    the backup source (the countdown bar turns amber).
     Call once per frame; draws into the frame and the main loop puts it on the screen."""
     global _frame, _night, _wake_at
     _frame += 1
@@ -562,16 +596,23 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None):
         _wake_at = _frame                               # good morning
     _night = night
     set_night(night)
+    _switch(who)
     _track(readings, stale, low, high)
     pyxel.cls(BG)
-    countdown(progress)
+    countdown(progress, AMBER if backup else LIGHT)
     v = view() if readings else "graph"
     if _night_clock and when is not None and _night >= 0.5:
-        views.night_clock(readings, stale, low, high, unit, when)
+        pair = [(readings, stale)]
+        if other is not None and who is not None:
+            pair = [(readings, stale), other] if who[0] == 0 else [other, (readings, stale)]
+        views.night_clock(pair, low, high, unit, when)
     elif v == "big":
         views.big(readings, stale, low, high, unit, when)
+        if when is not None:
+            views.letter(_who, 11)
     elif v == "tir":
-        views.tir(readings, low, high)
+        views.tir(readings, low, high, _who is not None)
+        views.letter(_who, 0)
     else:
         _draw_graph(readings, stale, low, high, unit, when)
     if extras.new_year(when):

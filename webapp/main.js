@@ -1,5 +1,6 @@
-// GlukosMugg settings — runs inside the Bubble App. Sends the Dexcom Share login, unit and
-// target range straight to the mug over Bluetooth (BleAppService "GlukosMugg", config
+// GlukosMugg settings — runs inside the Bubble App. Sends the glucose sources (Dexcom Share,
+// LibreLinkUp or Nightscout, for one or two people), unit and target range straight to the mug
+// over Bluetooth (BleAppService "GlukosMugg", config
 // "settings"). Nothing is stored here and nothing goes through a server.
 import { BubbleWebApp } from '@jeejio-bubble/bot/sdk/WebApp.js';
 import { BleAppClient } from '@jeejio-bubble/bot/sdk/BleAppClient.js';
@@ -14,14 +15,25 @@ const TEXT = {
   en: {
     eyebrow: 'GLUKOSMUGG', title: 'Settings', mug: 'Mug', notConnected: 'Not connected',
     connect: 'Connect to the mug', reconnect: 'Connect again', install: 'Install or start the app on the mug',
-    dexcom: 'Dexcom Share',
-    dexcomHint: 'The login you use in the Dexcom app (the sharing account, not a follower). It is sent over Bluetooth straight to the mug and stored only there.',
+    source: 'Glucose', src: 'Source', srcDexcom: 'Dexcom Share', srcLibre: 'LibreLinkUp (FreeStyle Libre)', srcNs: 'Nightscout',
+    dexcomHint: 'The login you use in the Dexcom app (the sharing account, not a follower).',
+    libreHint: 'The login of a LibreLinkUp follower account that follows the person (not the FreeStyle Libre app’s own login).',
+    nsHint: 'Works with every CGM that uploads to Nightscout: xDrip+, Juggluco, AAPS, Loop and others.',
     username: 'Username or e-mail', password: 'Password',
+    libreWho: 'Which person the account follows', nsUrl: 'Nightscout address', nsToken: 'Access token or API secret (if needed)',
+    backup: 'Backup source', backupNone: 'None',
+    backupHint: 'Asked when the source above does not answer. The countdown bar on the left of the mug turns amber while the backup is used.',
+    second: 'Follow a second person', secondNo: 'No', secondYes: 'Yes',
+    secondHint: 'The mug takes turns showing the two, with each one’s letter in the corner, and stays on the one who is low. At night the clock shows both values.',
+    person: 'Person', letter: 'Letter on the mug',
+    forecastHint: 'The two rightmost columns of the graph are dotted: where glucose would be in 10 and 20 minutes if it kept the slope of the last 20 minutes. Only a guess.',
+    needUrl: 'Enter the Nightscout address, starting with https://.', viaBackup: 'via backup',
+    badLetter: 'The letter on the mug must be A–Z or 0–9.',
     keep: 'Leave a field empty to keep what the mug already has.',
     region: 'Region', regionEu: 'Outside the US (EU)', regionUs: 'USA',
     display: 'On the mug', unit: 'Unit', low: 'Low', high: 'High',
     rangeHint: 'The face, the colour of the number and the bars follow this range.',
-    save: 'Save on the mug', forget: 'Remove the login from the mug',
+    save: 'Save on the mug', forget: 'Remove the logins from the mug',
     foot: 'Not a medical device. Your CGM app or receiver and its alarms always come first.',
     connecting: 'Connecting over Bluetooth…', connected: 'Connected',
     noDevice: 'Bind your mug first: send /bindPixelMug to the bot.',
@@ -31,20 +43,20 @@ const TEXT = {
     installRunning: 'The app is already running on the mug.', installRejected: 'The mug did not accept the install.',
     restartHint: 'After a power cut the mug shows its clock. To start GlukosMugg again without the phone, swipe across the touch area below the display until the Python icon appears, then press and hold the touch area below the small blinking triangle until the app starts. The button above does the same from the phone.',
     noMps: 'This page was opened without install details. Use /settings in the bot chat.',
-    stSetup: 'No login yet', stLogin: 'Logging in to Dexcom…', stOk: 'Showing glucose',
-    stAuth: 'Dexcom rejected the login', stError: 'Cannot reach Dexcom',
+    stSetup: 'No login yet', stLogin: 'Logging in…', stOk: 'Showing glucose',
+    stAuth: 'Login or token rejected', stError: 'Cannot reach the source',
     sending: 'Sending to the mug…', saved: 'Saved on the mug. Testing the login…',
-    loginOk: 'Logged in. The mug shows your glucose now.',
-    loginAuth: 'Dexcom rejected the username or password. The mug stops trying until you save new ones.',
-    loginError: 'Saved, but Dexcom could not be reached yet. The mug keeps trying.',
-    rejected: 'The mug rejected the settings: ', needLogin: 'Enter your Dexcom username and password.',
-    badRange: 'Check the range: low must be below high.', forgotten: 'The login was removed from the mug.',
-    confirmForget: 'Remove the Dexcom login from the mug?', ago: 'min ago', now: 'just now',
+    loginOk: 'Logged in. The mug shows the glucose now.',
+    loginAuth: 'The login or token was rejected. The mug stops asking that source until you save a new one.',
+    loginError: 'Saved, but the source could not be reached yet. The mug keeps trying.',
+    rejected: 'The mug rejected the settings: ', needLogin: 'Enter the username and password.',
+    badRange: 'Check the range: low must be below high.', forgotten: 'The logins were removed from the mug.',
+    confirmForget: 'Remove all logins and tokens from the mug?', ago: 'min ago', now: 'just now',
     safetyTitle: 'Safety and privacy',
     safety1: 'GlukosMugg is not a medical device. Do not use it for diagnosis or treatment, or to decide on insulin, food or other doses. Your CGM app or receiver and its alarms always come first.',
-    safety2: 'Values can be late, missing or wrong: Dexcom Share uploads with a delay, and the mug depends on Wi-Fi and on Dexcom\'s servers. The mug has no alarms.',
-    safety3: 'Not made by, affiliated with or endorsed by Dexcom, Inc. Dexcom and Dexcom Share are trademarks of Dexcom, Inc. The mug uses the Dexcom Share service, which can change or stop working at any time.',
-    safety4: 'Your login is sent over Bluetooth to the mug and stored there unencrypted, and the mug talks directly to Dexcom. This page does not store your login or send it anywhere except the mug. Remove the login before you give the mug away.',
+    safety2: 'Values can be late, missing or wrong: the sources upload with a delay, the forecast is only a guess, and the mug depends on Wi-Fi and on the sources’ servers. The mug has no alarms.',
+    safety3: 'Not made by, affiliated with or endorsed by Dexcom, Inc., Abbott or the Nightscout project. Dexcom and Dexcom Share are trademarks of Dexcom, Inc.; FreeStyle Libre and LibreLinkUp of Abbott. The mug uses their follower services, which can change or stop working at any time.',
+    safety4: 'Your logins and tokens are sent over Bluetooth to the mug and stored there unencrypted, and the mug talks directly to the sources. This page does not store them or send them anywhere except the mug. Remove the logins before you give the mug away.',
     safety5: 'Provided as is, without warranty. Use at your own risk.',
     connectFailed: 'Bluetooth connection to the mug failed. Make sure the mug is on and near the phone, then try again.',
     bleTimeout: 'The mug did not answer over Bluetooth. Try again.',
@@ -60,14 +72,25 @@ const TEXT = {
   sv: {
     eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
     connect: 'Anslut till muggen', reconnect: 'Anslut igen', install: 'Installera eller starta appen på muggen',
-    dexcom: 'Dexcom Share',
-    dexcomHint: 'Inloggningen du använder i Dexcom-appen (kontot som delar, inte en följare). Den skickas via Bluetooth direkt till muggen och sparas bara där.',
+    source: 'Glukos', src: 'Källa', srcDexcom: 'Dexcom Share', srcLibre: 'LibreLinkUp (FreeStyle Libre)', srcNs: 'Nightscout',
+    dexcomHint: 'Inloggningen du använder i Dexcom-appen (kontot som delar, inte en följare).',
+    libreHint: 'Inloggningen till ett följarkonto i LibreLinkUp som följer personen (inte FreeStyle Libre-appens egen inloggning).',
+    nsHint: 'Fungerar med alla CGM:er som laddar upp till Nightscout: xDrip+, Juggluco, AAPS, Loop med flera.',
     username: 'Användarnamn eller e-post', password: 'Lösenord',
+    libreWho: 'Vilken person kontot följer', nsUrl: 'Nightscout-adress', nsToken: 'Åtkomsttoken eller API-hemlighet (om det behövs)',
+    backup: 'Reservkälla', backupNone: 'Ingen',
+    backupHint: 'Frågas när källan ovan inte svarar. Nedräkningsstapeln till vänster på muggen blir orange när reserven används.',
+    second: 'Följ en person till', secondNo: 'Nej', secondYes: 'Ja',
+    secondHint: 'Muggen turas om att visa de två, med var och ens bokstav i hörnet, och stannar på den som ligger lågt. På natten visar klockan båda värdena.',
+    person: 'Person', letter: 'Bokstav på muggen',
+    forecastHint: 'Grafens två kolumner längst till höger är prickade: där glukoset skulle vara om 10 och 20 minuter om det fortsatte som de senaste 20 minuterna. Bara en gissning.',
+    needUrl: 'Fyll i Nightscout-adressen, som börjar med https://.', viaBackup: 'via reserven',
+    badLetter: 'Bokstaven på muggen måste vara A–Z eller 0–9.',
     keep: 'Lämna ett fält tomt för att behålla det muggen redan har.',
     region: 'Region', regionEu: 'Utanför USA (EU)', regionUs: 'USA',
     display: 'På muggen', unit: 'Enhet', low: 'Låg', high: 'Hög',
     rangeHint: 'Ansiktet, sifferfärgen och staplarna följer det här intervallet.',
-    save: 'Spara på muggen', forget: 'Ta bort inloggningen från muggen',
+    save: 'Spara på muggen', forget: 'Ta bort inloggningarna från muggen',
     foot: 'Ingen medicinteknisk produkt. Din CGM-app eller mottagare och dess larm gäller alltid först.',
     connecting: 'Ansluter via Bluetooth…', connected: 'Ansluten',
     noDevice: 'Koppla muggen först: skicka /bindPixelMug till boten.',
@@ -77,20 +100,20 @@ const TEXT = {
     installRunning: 'Appen körs redan på muggen.', installRejected: 'Muggen tog inte emot installationen.',
     restartHint: 'Efter ett strömavbrott visar muggen klockan. För att starta GlukosMugg igen utan telefonen sveper du över touchytan under displayen tills Python-ikonen syns. Håll sedan inne touchytan under den lilla blinkande triangeln tills appen startar. Knappen ovan gör samma sak från telefonen.',
     noMps: 'Sidan öppnades utan installationsuppgifter. Använd /settings i chatten med boten.',
-    stSetup: 'Ingen inloggning ännu', stLogin: 'Loggar in hos Dexcom…', stOk: 'Visar glukos',
-    stAuth: 'Dexcom nekade inloggningen', stError: 'Når inte Dexcom',
+    stSetup: 'Ingen inloggning ännu', stLogin: 'Loggar in…', stOk: 'Visar glukos',
+    stAuth: 'Inloggningen eller token nekades', stError: 'Når inte källan',
     sending: 'Skickar till muggen…', saved: 'Sparat på muggen. Provar inloggningen…',
-    loginOk: 'Inloggad. Muggen visar ditt glukos nu.',
-    loginAuth: 'Dexcom nekade användarnamnet eller lösenordet. Muggen slutar försöka tills du sparar nya.',
-    loginError: 'Sparat, men Dexcom gick inte att nå än. Muggen fortsätter försöka.',
-    rejected: 'Muggen nekade inställningarna: ', needLogin: 'Fyll i användarnamn och lösenord för Dexcom.',
-    badRange: 'Kontrollera intervallet: låg måste vara under hög.', forgotten: 'Inloggningen togs bort från muggen.',
-    confirmForget: 'Ta bort Dexcom-inloggningen från muggen?', ago: 'min sedan', now: 'nyss',
+    loginOk: 'Inloggad. Muggen visar glukoset nu.',
+    loginAuth: 'Inloggningen eller token nekades. Muggen slutar fråga den källan tills du sparar en ny.',
+    loginError: 'Sparat, men källan gick inte att nå än. Muggen fortsätter försöka.',
+    rejected: 'Muggen nekade inställningarna: ', needLogin: 'Fyll i användarnamn och lösenord.',
+    badRange: 'Kontrollera intervallet: låg måste vara under hög.', forgotten: 'Inloggningarna togs bort från muggen.',
+    confirmForget: 'Ta bort alla inloggningar och tokens från muggen?', ago: 'min sedan', now: 'nyss',
     safetyTitle: 'Säkerhet och integritet',
     safety1: 'GlukosMugg är ingen medicinteknisk produkt. Använd den inte för diagnos eller behandling, eller för att bestämma doser av insulin, mat eller annat. Din CGM-app eller mottagare och dess larm gäller alltid först.',
-    safety2: 'Värdena kan vara sena, saknas eller vara fel: Dexcom Share laddar upp med fördröjning, och muggen är beroende av wifi och av Dexcoms servrar. Muggen har inga larm.',
-    safety3: 'Inte gjord av, ansluten till eller godkänd av Dexcom, Inc. Dexcom och Dexcom Share är varumärken som tillhör Dexcom, Inc. Muggen använder tjänsten Dexcom Share, som kan ändras eller sluta fungera när som helst.',
-    safety4: 'Din inloggning skickas via Bluetooth till muggen och sparas där okrypterad, och muggen pratar direkt med Dexcom. Sidan sparar inte inloggningen och skickar den ingen annanstans än till muggen. Ta bort inloggningen innan du ger bort muggen.',
+    safety2: 'Värdena kan vara sena, saknas eller vara fel: källorna laddar upp med fördröjning, prognosen är bara en gissning, och muggen är beroende av wifi och av källornas servrar. Muggen har inga larm.',
+    safety3: 'Inte gjord av, ansluten till eller godkänd av Dexcom, Inc., Abbott eller Nightscout-projektet. Dexcom och Dexcom Share är varumärken som tillhör Dexcom, Inc.; FreeStyle Libre och LibreLinkUp tillhör Abbott. Muggen använder deras följartjänster, som kan ändras eller sluta fungera när som helst.',
+    safety4: 'Dina inloggningar och tokens skickas via Bluetooth till muggen och sparas där okrypterade, och muggen pratar direkt med källorna. Sidan sparar dem inte och skickar dem ingen annanstans än till muggen. Ta bort inloggningarna innan du ger bort muggen.',
     safety5: 'Levereras i befintligt skick, utan garantier. Används på egen risk.',
     connectFailed: 'Bluetooth-anslutningen till muggen misslyckades. Kontrollera att muggen är på och nära telefonen och försök igen.',
     bleTimeout: 'Muggen svarade inte via Bluetooth. Försök igen.',
@@ -106,14 +129,25 @@ const TEXT = {
   zh: {
     eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
     connect: '连接杯子', reconnect: '重新连接', install: '在杯子上安装或启动应用',
-    dexcom: 'Dexcom Share',
-    dexcomHint: '填写您在 Dexcom 应用中使用的登录信息（分享数据的账号，而非关注者账号）。信息通过蓝牙直接发送到杯子，仅保存在杯子上。',
+    source: '血糖', src: '数据来源', srcDexcom: 'Dexcom Share', srcLibre: 'LibreLinkUp（FreeStyle Libre）', srcNs: 'Nightscout',
+    dexcomHint: '填写您在 Dexcom 应用中使用的登录信息（分享数据的账号，而非关注者账号）。',
+    libreHint: '填写关注此人的 LibreLinkUp 关注者账号的登录信息（不是 FreeStyle Libre 应用本身的登录信息）。',
+    nsHint: '适用于所有上传到 Nightscout 的 CGM：xDrip+、Juggluco、AAPS、Loop 等。',
     username: '用户名或电子邮箱', password: '密码',
+    libreWho: '该账号关注的第几个人', nsUrl: 'Nightscout 地址', nsToken: '访问令牌或 API 密钥（如需要）',
+    backup: '备用来源', backupNone: '无',
+    backupHint: '当上面的来源无响应时使用。使用备用来源时，杯子左侧的倒计时条会变为橙色。',
+    second: '关注第二个人', secondNo: '否', secondYes: '是',
+    secondHint: '杯子轮流显示两个人，角落显示各自的字母；如有人血糖偏低，则一直显示此人。夜间时钟同时显示两人的数值。',
+    person: '人员', letter: '杯子上显示的字母',
+    forecastHint: '曲线最右侧的两列为虚线：按照最近 20 分钟的变化趋势，推算 10 分钟和 20 分钟后的血糖。仅为估计。',
+    needUrl: '请输入以 https:// 开头的 Nightscout 地址。', viaBackup: '来自备用来源',
+    badLetter: '杯子上的字母必须是 A–Z 或 0–9。',
     keep: '留空即保留杯子上已有的信息。',
     region: '地区', regionEu: '美国以外（欧盟服务器）', regionUs: '美国',
     display: '杯子显示', unit: '单位', low: '下限', high: '上限',
     rangeHint: '表情、数字颜色和柱状图都按此范围显示。',
-    save: '保存到杯子', forget: '从杯子上删除登录信息',
+    save: '保存到杯子', forget: '从杯子上删除所有登录信息',
     foot: '本产品不是医疗器械。请始终以您的 CGM 应用或接收器及其警报为准。',
     connecting: '正在通过蓝牙连接…', connected: '已连接',
     noDevice: '请先绑定杯子：向机器人发送 /bindPixelMug。',
@@ -123,20 +157,20 @@ const TEXT = {
     installRunning: '应用已在杯子上运行。', installRejected: '杯子未接受安装请求。',
     restartHint: '断电后杯子会显示时钟。如需不用手机重新启动 GlukosMugg：在屏幕下方的触摸区域滑动，直到出现 Python 图标，然后长按闪烁的小三角形下方的触摸区域，直到应用启动。上方按钮可在手机上完成同样的操作。',
     noMps: '此页面缺少安装信息。请在机器人聊天中使用 /settings 打开。',
-    stSetup: '尚未登录', stLogin: '正在登录 Dexcom…', stOk: '正在显示血糖',
-    stAuth: 'Dexcom 拒绝了登录', stError: '无法连接 Dexcom',
+    stSetup: '尚未登录', stLogin: '正在登录…', stOk: '正在显示血糖',
+    stAuth: '登录信息或令牌被拒绝', stError: '无法连接数据来源',
     sending: '正在发送到杯子…', saved: '已保存到杯子，正在测试登录…',
-    loginOk: '登录成功，杯子正在显示您的血糖。',
-    loginAuth: 'Dexcom 拒绝了用户名或密码。在您保存新的登录信息之前，杯子不会再尝试。',
-    loginError: '已保存，但暂时无法连接 Dexcom。杯子会继续重试。',
-    rejected: '杯子拒绝了设置：', needLogin: '请输入 Dexcom 用户名和密码。',
-    badRange: '请检查范围：下限必须低于上限。', forgotten: '已从杯子上删除登录信息。',
-    confirmForget: '要从杯子上删除 Dexcom 登录信息吗？', ago: '分钟前', now: '刚刚',
+    loginOk: '登录成功，杯子正在显示血糖。',
+    loginAuth: '登录信息或令牌被拒绝。在您保存新的信息之前，杯子不会再访问该来源。',
+    loginError: '已保存，但暂时无法连接数据来源。杯子会继续重试。',
+    rejected: '杯子拒绝了设置：', needLogin: '请输入用户名和密码。',
+    badRange: '请检查范围：下限必须低于上限。', forgotten: '已从杯子上删除所有登录信息。',
+    confirmForget: '要从杯子上删除所有登录信息和令牌吗？', ago: '分钟前', now: '刚刚',
     safetyTitle: '安全与隐私',
     safety1: 'GlukosMugg 不是医疗器械。请勿将其用于诊断或治疗，也不要据此决定胰岛素剂量、饮食或其他用药。请始终以您的 CGM 应用或接收器及其警报为准。',
-    safety2: '显示的数值可能延迟、缺失或不准确：Dexcom Share 的数据上传存在延迟，杯子还依赖 Wi-Fi 和 Dexcom 的服务器。杯子没有任何警报功能。',
-    safety3: '本应用并非由 Dexcom, Inc. 开发，与其无关联，也未获其认可。Dexcom 和 Dexcom Share 是 Dexcom, Inc. 的商标。杯子使用 Dexcom Share 服务，该服务可能随时变更或停止。',
-    safety4: '您的登录信息通过蓝牙发送到杯子，并以未加密的形式保存在杯子上；杯子直接与 Dexcom 通信。本页面不会保存您的登录信息，也不会将其发送到杯子以外的任何地方。将杯子转送他人之前，请先删除登录信息。',
+    safety2: '显示的数值可能延迟、缺失或不准确：数据来源的上传存在延迟，趋势预测仅为估计，杯子还依赖 Wi-Fi 和数据来源的服务器。杯子没有任何警报功能。',
+    safety3: '本应用并非由 Dexcom, Inc.、Abbott 或 Nightscout 项目开发，与其无关联，也未获其认可。Dexcom 和 Dexcom Share 是 Dexcom, Inc. 的商标；FreeStyle Libre 和 LibreLinkUp 是 Abbott 的商标。杯子使用它们的关注者服务，这些服务可能随时变更或停止。',
+    safety4: '您的登录信息和令牌通过蓝牙发送到杯子，并以未加密的形式保存在杯子上；杯子直接与数据来源通信。本页面不会保存这些信息，也不会将其发送到杯子以外的任何地方。将杯子转送他人之前，请先删除登录信息。',
     safety5: '本应用按“现状”提供，不作任何担保，使用风险由您自行承担。',
     connectFailed: '与杯子的蓝牙连接失败。请确认杯子已开机并靠近手机，然后重试。',
     bleTimeout: '杯子未通过蓝牙响应，请重试。',
@@ -180,6 +214,40 @@ const readingEl = $('#reading');
 const keepHint = $('#keep');
 const unitSel = form.elements.unit;
 
+// One block of source fields per person, from the template; their names get the person's index.
+const SRC = { d: 'dexcom', l: 'libre', n: 'ns' };
+const blocks = [0, 1].map((i) => {
+  const node = $('#person-tpl').content.firstElementChild.cloneNode(true);
+  for (const el of node.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
+  for (const el of node.querySelectorAll('[name]')) el.name = `${el.name}${i}`;
+  node.querySelector('[name^="name"]').placeholder = String(i + 1);
+  $('#people').append(node);
+  return node;
+});
+const field = (i, name) => form.elements[`${name}${i}`];
+{ // "Follow a second person" sits between the two blocks
+  const toggle = form.elements.second.closest('label');
+  blocks[0].after(toggle, toggle.nextElementSibling);
+  blocks[1].classList.add('second-person');
+}
+function layout() {
+  const two = form.elements.second.value === 'yes';
+  blocks.forEach((node, i) => {
+    node.hidden = i === 1 && !two;
+    node.querySelector('.who').textContent = two ? `${t('person')} ${i + 1}` : '';
+    const src = field(i, 'src').value;
+    const backup = src !== 'ns' && field(i, 'backup').value === 'ns';
+    for (const el of node.querySelectorAll('[class*="for-"]')) {
+      let show = el.classList.contains(`for-${src}`);
+      if (el.classList.contains('for-backup')) show = backup;
+      if (el.classList.contains('for-two')) show = two;
+      el.hidden = !show;
+    }
+  });
+}
+form.addEventListener('change', layout);
+layout();
+
 const params = new URLSearchParams(globalThis.location.search);
 // The uploaded MPS package (scripts/upload-mps.mjs). Links from a Studio test run carry the
 // placeholder "local-debug", which does not exist in the cloud, so they fall back to the real one.
@@ -222,14 +290,33 @@ unitSel.onchange = () => {
 setRange(70, 180, 'mmol');
 
 // ------------------------------------------------------------------ state from the mug
+// A person from the mug: [source d/l/n, masked login or site, status, mg/dL, age in minutes,
+// backup 0 none / 1 set / 2 in use, letter, region or which followed person].
+const STALE_MIN = 16;
+const ST = { setup: 'stSetup', login: 'stLogin', ok: 'stOk', auth: 'stAuth', error: 'stError' };
 function render(state) {
   current = state;
-  const st = { setup: 'stSetup', login: 'stLogin', ok: 'stOk', auth: 'stAuth', error: 'stError' }[state.status] || 'connected';
-  mugLine.textContent = `${t('connected')} · ${t(st)}${state.user ? ' · ' + state.user : ''}`;
-  keepHint.hidden = !state.configured;
-  forgetBtn.hidden = !state.configured;
+  const people = Array.isArray(state.p) ? state.p : [];
+  const two = people.length > 1;
+  const lines = people.map((p) => [two && p[6] ? `${p[6]}:` : '', t(ST[p[2]] || 'connected'), p[1],
+    p[5] === 2 ? t('viaBackup') : ''].filter(Boolean).join(' · ').replace(': · ', ': '));
+  mugLine.style.whiteSpace = 'pre-line';
+  mugLine.textContent = [t('connected'), ...(lines.length ? lines : [t('stSetup')])].join(two ? '\n' : ' · ');
+  keepHint.hidden = !people.length;
+  forgetBtn.hidden = !people.length;
   if (!form.dataset.filled) {
-    form.elements.region.value = state.region || 'eu';
+    form.elements.second.value = two ? 'yes' : 'no';
+    people.forEach((p, i) => {
+      const src = SRC[p[0]] || 'dexcom';
+      field(i, 'src').value = src;
+      if (src === 'dexcom') field(i, 'region').value = p[7] || 'eu';
+      if (src === 'libre') field(i, 'idx').value = String(p[7] ?? 0);
+      field(i, 'backup').value = p[5] ? 'ns' : 'none';
+      field(i, 'name').value = p[6] || '';
+      field(i, src === 'ns' ? 'url' : 'user').placeholder = p[1] || '';
+      if (p[5]) field(i, 'backupUrl').placeholder = '•••';
+    });
+    layout();
     setRange(state.low ?? 70, state.high ?? 180, state.unit || 'mmol');
     form.elements.seeThrough.value = String(Math.round((state.seeThrough ?? 40) / 10) * 10);
     const [nightOn = true, nightStart = 22 * 60, nightEnd = 7 * 60, nightBright = 40, nightClock = true] = Array.isArray(state.night) ? state.night : [];
@@ -240,25 +327,32 @@ function render(state) {
     form.elements.nightClock.value = nightClock ? 'on' : 'off';
     form.dataset.filled = '1';
   }
-  if (typeof state.mgdl === 'number') {
-    const unit = state.unit || 'mmol';
-    const v = unit === 'mgdl' ? Math.round(state.mgdl) : (state.mgdl / MGDL_PER_MMOL).toFixed(1);
-    const age = state.ageMin == null ? '' : state.ageMin < 1 ? t('now') : `${state.ageMin} ${t('ago')}`;
-    readingEl.innerHTML = '';
-    readingEl.append(String(v).replace('.', lang === 'sv' ? ',' : '.'));
+  const unit = state.unit || 'mmol';
+  readingEl.innerHTML = '';
+  for (const p of people) {
+    if (typeof p[3] !== 'number') continue;
+    const v = unit === 'mgdl' ? Math.round(p[3]) : (p[3] / MGDL_PER_MMOL).toFixed(1);
+    const age = p[4] == null ? '' : p[4] < 1 ? t('now') : `${p[4]} ${t('ago')}`;
+    const stale = p[4] == null || p[4] > STALE_MIN;
+    const line = document.createElement('span');
+    line.className = 'one' + (stale ? ' stale' : p[3] < state.low ? ' low' : p[3] > state.high ? ' high' : '');
+    if (two) {
+      const letter = document.createElement('b');
+      letter.textContent = p[6] || '';
+      line.append(letter);
+    }
+    line.append(String(v).replace('.', lang === 'sv' ? ',' : '.'));
     const small = document.createElement('small');
     small.textContent = `${unit === 'mgdl' ? 'mg/dL' : 'mmol/L'}${age ? ' · ' + age : ''}`;
-    readingEl.append(small);
-    readingEl.className = 'reading' + (state.stale ? ' stale' : state.mgdl < state.low ? ' low' : state.mgdl > state.high ? ' high' : '');
-    readingEl.hidden = false;
-  } else {
-    readingEl.hidden = true;
+    line.append(small);
+    readingEl.append(line);
   }
-  if (awaitingLogin && state.status !== 'login') {
+  readingEl.hidden = !readingEl.childElementCount;
+  if (awaitingLogin && people.length && people.every((p) => p[2] !== 'login')) {
     awaitingLogin = false;
     saveBtn.disabled = false;
-    if (state.status === 'ok') say(t('loginOk'), 'ok');
-    else if (state.status === 'auth') say(t('loginAuth'), 'err');
+    if (people.every((p) => p[2] === 'ok')) say(t('loginOk'), 'ok');
+    else if (people.some((p) => p[2] === 'auth')) say(t('loginAuth'), 'err');
     else say(t('loginError'), 'err');
   }
 }
@@ -409,12 +503,48 @@ function timeZone() {
   return { std: Math.min(jan, jul), dst: Math.max(jan, jul), rule };
 }
 
+function clearSecrets() {
+  for (const i of [0, 1]) for (const name of ['pass', 'token', 'backupToken']) field(i, name).value = '';
+}
+
 form.onsubmit = async (event) => {
   event.preventDefault();
   const data = new FormData(form);
-  const username = String(data.get('username') || '').trim();
-  const password = String(data.get('password') || '');
-  if (!current?.configured && (!username || !password)) return say(t('needLogin'), 'err');
+  const stored = current?.p || [];
+  const okUrl = (url) => /^https?:\/\/[^\s?#]+$/.test(url);
+  const people = [];
+  for (let i = 0; i < (data.get('second') === 'yes' ? 2 : 1); i++) {
+    const get = (name) => String(data.get(`${name}${i}`) || '').trim();
+    const src = get('src');
+    const had = Boolean(stored[i]) && SRC[stored[i][0]] === src;
+    const name = get('name').toUpperCase();
+    if (!/^[A-Z0-9]?$/.test(name)) return say(t('badLetter'), 'err');
+    const person = { src, name };
+    if (src === 'ns') {
+      const url = get('url');
+      if (url ? !okUrl(url) : !had) return say(t('needUrl'), 'err');
+      if (url) person.url = url;
+      if (get('token')) person.token = get('token');
+    } else {
+      const user = get('user');
+      const pass = String(data.get(`pass${i}`) || '');
+      if (!had && (!user || !pass)) return say(t('needLogin'), 'err');
+      if (user) person.user = user;
+      if (pass) person.pass = pass;
+      if (src === 'dexcom') person.region = get('region');
+      else person.idx = Number(get('idx'));
+      if (get('backup') === 'ns') {
+        const url = get('backupUrl');
+        if (url ? !okUrl(url) : !(had && stored[i][5])) return say(t('needUrl'), 'err');
+        person.backup = {};
+        if (url) person.backup.url = url;
+        if (get('backupToken')) person.backup.token = get('backupToken');
+      } else {
+        person.backup = null;
+      }
+    }
+    people.push(person);
+  }
   const unit = String(data.get('unit'));
   const low = Math.round(toMgdl(Number(data.get('low')), unit));
   const high = Math.round(toMgdl(Number(data.get('high')), unit));
@@ -427,18 +557,15 @@ form.onsubmit = async (event) => {
   const nightBright = Number(data.get('nightBright'));
   const nightClock = data.get('nightClock') !== 'off';
   const settings = {
-    region: String(data.get('region')), unit, low, high, seeThrough,
-    night, nightStart, nightEnd, nightBright, nightClock, tz: timeZone(),
+    people, unit, low, high, seeThrough, night, nightStart, nightEnd, nightBright, nightClock, tz: timeZone(),
   };
-  if (username) settings.username = username;
-  if (password) settings.password = password;
 
   saveBtn.disabled = true;
   awaitingLogin = true;
   say(t('sending'));
   try {
     await client.setConfig('settings', settings);
-    form.elements.password.value = '';
+    clearSecrets();
   } catch (error) {
     awaitingLogin = false;
     saveBtn.disabled = false;
@@ -450,8 +577,8 @@ forgetBtn.onclick = async () => {
   if (!confirm(t('confirmForget'))) return;
   try {
     await client.command('forget', {});
-    form.elements.username.value = '';
-    form.elements.password.value = '';
+    clearSecrets();
+    for (const i of [0, 1]) for (const name of ['user', 'url']) field(i, name).value = '';
     say(t('forgotten'), 'ok');
     render(await client.requestSnapshot());
   } catch (error) {
