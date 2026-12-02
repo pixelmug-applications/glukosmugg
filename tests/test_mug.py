@@ -856,5 +856,93 @@ class MugTest(unittest.TestCase):
         gap = rising[:-3] + [(NOW + 30 * MINUTE, 200)]                # an old gap: no forecast
         self.assertIsNone(graph.forecast.predict(gap))
 
+    # ------------------------------------------------------------ weather
+    def weather_ok(self, temp=-3.4, code=71, day=1):
+        def handler(url, body):
+            if "open-meteo" in url:
+                return 200, {"current": {"temperature_2m": temp, "weather_code": code, "is_day": day}}
+            return dexcom_ok([120, 125, 130])(url, body)
+        return handler
+
+    def test_weather_place_is_rounded_and_can_be_switched_off(self):
+        self.login(weather={"lat": 59.306283, "lon": 18.117701})
+        with open("settings.json") as f:
+            self.assertEqual(json.load(f)["weather"], {"lat": 59.31, "lon": 18.12, "f": False})
+        self.assertEqual(self.m["read_state"]()["w"], 1)
+        self.send({"weather": {"f": True}})                     # keeps the place
+        with open("settings.json") as f:
+            self.assertEqual(json.load(f)["weather"], {"lat": 59.31, "lon": 18.12, "f": True})
+        self.assertEqual(self.m["read_state"]()["w"], 2)
+        self.send({"unit": "mgdl"})                             # other settings keep it on
+        self.assertEqual(self.m["read_state"]()["w"], 2)
+        self.send({"weather": None})
+        with open("settings.json") as f:
+            self.assertNotIn("weather", json.load(f))
+        self.assertEqual(self.m["read_state"]()["w"], 0)
+        for bad in ({"lat": 91, "lon": 0}, {"lat": 0, "lon": "x"}, {"lat": 0, "lon": 0, "f": 1}, "here"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self.send({"weather": bad})
+
+    def test_weather_is_asked_after_glucose_and_only_the_place_is_sent(self):
+        self.login(weather={"lat": 59.31, "lon": 18.12})
+        requests.handler = self.weather_ok()
+        self.m["update"](None)                                  # glucose first
+        self.assertNotIn("open-meteo", requests.calls[-1][0])
+        self.m["update"](None)
+        url = requests.calls[-1][0]
+        self.assertIn("latitude=59.31&longitude=18.12", url)
+        self.assertNotIn("tester", url)
+        self.assertEqual(requests.headers_seen[-1], {})
+        sky = self.m["sky"]
+        self.assertEqual((sky.text(), sky.code), ("-3", 71))
+        n = len(requests.calls)
+        CLOCK["ticks"] += 10 * MINUTE
+        self.m["connected"] = True                              # never while a phone is connected
+        self.m["update"](None)
+        self.m["connected"] = False
+        self.assertEqual(len(requests.calls), n)
+
+    def test_weather_view_joins_the_cycle_while_fresh(self):
+        self.login(weather={"lat": 59.31, "lon": 18.12})
+        requests.handler = self.weather_ok(code=95)
+        self.m["update"](None)
+        self.m["update"](None)
+        graph = self.m["graph"]
+        seen = []
+        for _ in range(3 * (graph.GRAPH_F + graph.VIEW_F)):
+            self.m["draw"](None)
+            v = graph.view()
+            if not seen or seen[-1] != v:
+                seen.append(v)
+            if v == "weather":
+                drawn = set(micropyxel.frame)
+        self.assertEqual(seen, ["graph", "big", "graph", "weather", "graph", "tir"])
+        self.assertIn(graph.WHITE, drawn)                       # the temperature
+        CLOCK["ticks"] += 4 * 60 * MINUTE                       # no answer for hours: the view leaves
+        self.m["connected"] = True
+        self.m["draw"](None)
+        self.assertIsNone(graph._weather)
+
+    def test_every_kind_of_weather_draws_on_the_display(self):
+        import weather
+        self.assertEqual([weather.kind(c) for c in (0, 2, 3, 45, 53, 63, 73, 81, 96)],
+                         ["sun", "partly", "cloud", "fog", "drizzle", "rain", "snow", "rain", "thunder"])
+        self.assertEqual(weather.kind(0, day=False), "moon")
+        for what in ("sun", "moon", "partly", "cloud", "fog", "drizzle", "rain", "snow", "thunder"):
+            for temp in ("5", "23", "-12", "104"):
+                with self.subTest(what=what, temp=temp):
+                    for frame in range(0, 40, 3):
+                        micropyxel.cls(0)
+                        weather.draw(frame, what, temp)
+                        self.assertNotEqual(set(micropyxel.frame), {0})
+                        self.assertEqual({micropyxel.frame[y * 32] for y in range(16)}, {0})  # column 0 is the countdown's
+        w = weather.Weather(0, 0, fahrenheit=True)
+        w.temp = -0.4
+        self.assertEqual(w.text(), "31")
+        w.fahrenheit = False
+        self.assertEqual(w.text(), "0")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -74,3 +74,9 @@ button:disabled { opacity: 0.5; cursor: default; }
 .reading .one { display: block; }
 .reading .one b { font-size: 15px; color: var(--muted); margin-right: 8px; font-weight: 600; }
 .reading .one.low { color: var(--red); } .reading .one.high { color: var(--amber); } .reading .one.stale { color: var(--muted); }
+
+.weather { display: grid; gap: 10px; }
+.search { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.search button { width: auto; }
+.place { margin: 0; font-weight: 600; }
+.place:empty { display: none; }

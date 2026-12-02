@@ -25,6 +25,13 @@ two people**: it takes turns showing them, one full round of views each, with ea
 (light grey for the first, mint for the second) in the top-left corner; it stays on the one who
 is low while the other is not, and at night the clock shows both values side by side.
 
+With **weather** switched on, every third short view shows the weather at a place you choose on
+the settings page (search for a town, or use the phone's location): an animated sun with
+shining rays, a moon with twinkling stars, drifting clouds, fog, drizzle, rain, snow or thunder,
+and the temperature in °C or °F. The mug asks [Open-Meteo](https://open-meteo.com) (free, no
+key or account) every 30 minutes, after any glucose fetch that is due and never while a phone is
+connected; the view leaves the cycle when it has had no answer for 3 hours.
+
 The display is animated: the face blinks and glances around, sleeps (closed eyes, a rising "z")
 when the value is old, and winks with a short sparkle when a new value brings glucose back into
 range. A new value slides the curve into place and grows the newest bar from the bottom; the bars
@@ -175,7 +182,8 @@ mpy/dexcom.py                 Dexcom Share client (MicroPython)
 mpy/libre.py                  LibreLinkUp client
 mpy/nightscout.py             Nightscout client (reads the text list line by line)
 mpy/graph.py                  32×16 graph, face, number and animations
-mpy/forecast.py               the dotted forecast in the two rightmost columns
+mpy/forecast.py               the ghost-bar forecast in the two rightmost columns
+mpy/weather.py                Open-Meteo weather and its animated view
 mpy/clock.py                  local time and summer time for night mode and the calendar
 mpy/critter.py                the critter's walk, jumps, sled, wave and friend
 mpy/extras.py                 snow, hat, flowers, fireworks and the humming notes
@@ -207,6 +215,8 @@ display:
 - two people take turns on the display, it stays on the one who is low, and the state the page
   reads stays under the Bluetooth limit;
 - the forecast follows the slope and is left out for old values and gaps;
+- the weather place is rounded to about 1 km and is the only thing sent to Open-Meteo, the
+  weather waits for glucose, and every kind of weather draws inside the display;
 - the mug asks each source at most once per sensor reading, and pauses while a phone is connected;
 - old values turn grey after 16 minutes, also when the mug's clock is not set yet;
 - the see-through panel follows its setting.
@@ -242,7 +252,11 @@ stored on the mug, unencrypted, in `settings.json`. The mug talks directly to th
 logins and the glucose values never pass through the bot, Studio, GitHub or any other server. The
 settings page only ever gets a masked username or host name back, never a password or token.
 Remove the logins (the settings page's "Remove the logins from the mug") before giving the mug
-away.
+away. With weather on, the mug sends Open-Meteo the chosen place's latitude and longitude,
+rounded to two decimals (about 1 km), every 30 minutes, and nothing else; the place search on
+the settings page sends what you type to Open-Meteo's geocoding, and the place's name is kept
+only in the phone's browser storage. Weather data by [Open-Meteo.com](https://open-meteo.com),
+CC BY 4.0.
 
 **Trademarks.** GlukosMugg is not made by, affiliated with or endorsed by Dexcom, Inc., Abbott or
 the Nightscout project. Dexcom and Dexcom Share are trademarks of Dexcom, Inc.; FreeStyle Libre

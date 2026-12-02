@@ -1,6 +1,9 @@
 # GlukosMugg on the mug — fetches glucose directly on the PixelMug S1 and draws the 6-hour graph
 # with the current value. No phone or computer is needed once it runs.
 #
+# With weather switched on it also asks Open-Meteo every 30 minutes for the weather at a chosen
+# place, shown as one more short view between the graphs (weather.py).
+#
 # Sources: Dexcom Share, LibreLinkUp or a Nightscout site (dexcom.py, libre.py, nightscout.py;
 # only the ones in use are imported). A person can also have a Nightscout site as a backup, asked
 # when the main source fails. The mug can follow two people: it switches between them, shows
@@ -35,6 +38,7 @@ ble = BleAppService(APP_ID)
 
 settings = None      # dict with people, unit, low, high (mg/dL) and the display settings
 feeds = []           # one Feed per person
+sky = None           # weather.Weather while weather is switched on
 shown = 0            # the person on the display
 last_view = "graph"
 connected = False
@@ -76,12 +80,17 @@ def save_settings(value):
 
 
 def use_settings(value):
-    global settings, feeds, shown
+    global settings, feeds, shown, sky
     settings = value
     graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
     graph.set_night_brightness((value or {}).get("nightBright", graph.NIGHT_BRIGHT))
     graph.set_night_clock((value or {}).get("nightClock", True))
     feeds = [feeds_mod.Feed(p) for p in value["people"]] if value else []
+    w = (value or {}).get("weather")
+    sky = None
+    if w:
+        import weather
+        sky = weather.Weather(w["lat"], w["lon"], w.get("f", False))
     shown = 0
     days.clear()
 
@@ -178,7 +187,7 @@ def _person_state(feed):
 def read_state():
     """The state the settings page shows. Keep it small (STATE_MAX): only what the page uses,
     each person packed as a list (_person_state), night mode as [on, start, end, brightness,
-    clock] with 1/0 for on/off. Never a password or token."""
+    clock] with 1/0 for on/off, weather as 0 off / 1 on in C / 2 on in F. Never a password or token."""
     s = settings or {}
     return {
         "p": [_person_state(f) for f in feeds],
@@ -189,6 +198,7 @@ def read_state():
         "night": [int(s.get("night", True)), s.get("nightStart", clock.NIGHT_START),
                   s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT),
                   int(s.get("nightClock", True))],
+        "w": 0 if sky is None else (2 if sky.fahrenheit else 1),
     }
 
 
@@ -294,9 +304,12 @@ def update(rt):
     i = due()
     if i is not None:
         fetch(i)
+    elif sky is not None and not connected and sky.due():
+        sky.fetch()          # glucose first; the weather only when no source is waiting
 
 
 def draw(rt):
+    graph.set_weather(sky if sky is not None and sky.fresh() else None)
     feed = feeds[pick()] if feeds else None
     if not (feed and feed.readings):
         graph.set_night(night_level())        # status words dim at night too
