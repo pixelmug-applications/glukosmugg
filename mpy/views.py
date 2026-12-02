@@ -1,5 +1,6 @@
 # views.py — the screens that take the graph's place for a moment: the large number with its
-# trend arrow (and the time of day under it), the time in range, and the night clock; plus the
+# trend arrow (and the time of day under it), the time in range (with the time of day), and the
+# night clock; plus the
 # person's letter drawn over the graph.
 # Kept apart from graph.py so each module compiles in less memory on the mug; it draws with
 # graph.py's font and colours, imported when first drawn (graph.py imports this module).
@@ -64,8 +65,10 @@ def letter(who, y):
     g.pyxel.text(g.GRAPH_X, y, who[1], g.MINT if who[0] else g.LIGHT)
 
 
-def tir(readings, low, high, shift=False):
-    """The share of the graph's readings in range, with a low / in range / high bar under it."""
+def tir(readings, low, high, shift=False, when=None, who=None):
+    """The share of the graph's readings in range, with a low / in range / high bar under it;
+    with a known time, the bar stands at the right edge and the time of day is under the share
+    (and the person's letter beside it)."""
     import graph as g
     vals = [v for _, v in readings]
     n = len(vals)
@@ -73,6 +76,19 @@ def tir(readings, low, high, shift=False):
     hi = len([v for v in vals if v > high])
     pct = int(round(100.0 * (n - lo - hi) / n))
     txt = "%d%%" % pct
+    if when is not None:
+        right = g.W - 3                                 # columns 30-31 hold the bar
+        x = g.GRAPH_X + (right - g.GRAPH_X - g._text_width(txt, 2)) // 2
+        g._text(max(x, g.GRAPH_X), 0, txt, g.WHITE, 2, 2)
+        t = hhmm(when)
+        g._text(g.GRAPH_X + (right - g.GRAPH_X - g._text_width(t)) // 2 + 1, 11, t, g.GRAY)
+        letter(who, 10)
+        lo_px = int(round(g.H * lo / n))
+        hi_px = int(round(g.H * hi / n))
+        for i in range(g.H):                            # low at the bottom, high at the top
+            c = g.RED if i < lo_px else (6 if i >= g.H - hi_px else 4)
+            g.pyxel.line(g.W - 2, g.H - 1 - i, g.W - 1, g.H - 1 - i, c)
+        return
     x = g.GRAPH_X + (g.W - g.GRAPH_X - g._text_width(txt, 2)) // 2
     g._text(max(x, g.GRAPH_X + 4) if shift else x, 1, txt, g.WHITE, 2, 2)   # room for the letter
     span = g.W - g.GRAPH_X

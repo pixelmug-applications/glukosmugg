@@ -33,9 +33,10 @@ def pget(x, y):
     return frame[y * width + x] if 0 <= x < width and 0 <= y < height else 0
 
 
-def line(x1, y1, x2, y2, col):
+def line(x1, y1, x2, y2, col):       # straight lines only, which is all the app draws
     for y in range(min(y1, y2), max(y1, y2) + 1):
-        pset(x1, y, col)
+        for x in range(min(x1, x2), max(x1, x2) + 1):
+            pset(x, y, col)
 
 
 def rect(x, y, w, h, col):

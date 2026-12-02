@@ -278,23 +278,53 @@ class MugTest(unittest.TestCase):
         self.addCleanup(graph.set_motion, None)
         return graph, m, g_sensor
 
-    def test_a_tap_shows_the_large_number_and_the_next_view(self):
+    def draw(self, frame, clock=None):                           # stands in for the weather
+        pass
+
+    def test_taps_show_the_weather_and_the_time_in_range_by_turns(self):
         graph, m, gs = self.motion()
         readings = self.series(120)
         self.frames(readings, 20)
         self.assertEqual(graph.view(), "graph")
-        gs.events = gs.EVENT_TAP
-        self.frames(readings, 1)
-        self.assertEqual(graph.view(), "big")
-        gs.events = gs.EVENT_TAP                                 # too soon after the first: one tap
-        self.frames(readings, 1)
-        self.assertEqual(graph.view(), "big")
-        self.frames(readings, 5)
-        gs.events = gs.EVENT_TAP
+        gs.events = gs.EVENT_TAP                                 # no weather: the time in range
         self.frames(readings, 1)
         self.assertEqual(graph.view(), "tir")
         self.frames(readings, graph.VIEW_F)
         self.assertEqual(graph.view(), "graph")                  # and the cycle goes on from there
+        graph.set_weather(self)                                  # with weather: by turns
+        self.addCleanup(graph.set_weather, None)
+        seen = []
+        for _ in range(4):
+            gs.events = gs.EVENT_TAP
+            self.frames(readings, 1)
+            seen.append(graph.view())
+            gs.events = gs.EVENT_TAP                             # too soon after: counts once
+            self.frames(readings, 1)
+            self.assertEqual(graph.view(), seen[-1])
+            self.frames(readings, 5)
+        self.assertEqual(seen, ["weather", "tir", "weather", "tir"])
+        self.frames(readings, graph.VIEW_F + 1)                  # back on the graph ...
+        gs.events = gs.EVENT_TAP
+        self.frames(readings, 1)
+        self.assertEqual(graph.view(), "weather")                # ... the next tap goes on by turns
+
+    def test_the_weather_and_the_time_in_range_show_the_clock(self):
+        graph = self.m["graph"]
+        import weather
+        right = lambda rows, cols: [micropyxel.frame[y * 32 + x] for y in rows for x in cols]
+        micropyxel.cls(0)
+        weather.draw(5, "sun", "21", "14:35")
+        self.assertIn(graph.GRAY, right(range(0, 5), range(15, 32)))     # the time, top right
+        self.assertIn(graph.WHITE, right(range(6, 16), range(15, 32)))   # the temperature under it
+        micropyxel.cls(0)
+        readings = [(NOW - i * 5 * MINUTE, v) for i, v in enumerate([60] * 6 + [130] * 50 + [240] * 16)][::-1]
+        graph.views.tir(readings, 70, 180, False, self.at(2026, 12, 2, 14 * 60 + 35))
+        self.assertIn(graph.GRAY, right(range(11, 16), range(1, 29)))    # the time under the share
+        bar = [micropyxel.frame[y * 32 + 31] for y in range(16)]
+        self.assertEqual((bar[15], bar[8], bar[0]), (graph.RED, 4, 6))   # low, in range, high
+        micropyxel.cls(0)
+        graph.views.tir(readings, 70, 180)                               # no clock: as before
+        self.assertEqual(micropyxel.frame[15 * 32 + 1], graph.RED)
 
     def test_tipping_the_mug_pours_sand_and_the_bars_grow_back(self):
         graph, m, gs = self.motion()
@@ -303,7 +333,7 @@ class MugTest(unittest.TestCase):
         before = list(micropyxel.frame)
         gs.events = gs.EVENT_TAP
         self.frames(readings, 1)
-        self.assertEqual(graph.view(), "big")
+        self.assertEqual(graph.view(), "tir")
         gs.accel[:] = [0.7, 0.0, 0.5]                            # tipped to drink
         self.frames(readings, 1)
         self.assertTrue(m.pouring())

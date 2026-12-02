@@ -19,7 +19,7 @@
 #     face and number: it jumps up steep steps, sleds down steep slopes, rests, waves to the
 #     face, and on the day after a good day meets a friend (critter.py)
 #   - after two hours in range the face puts on brown sunglasses for half a minute
-#   - a tap on the mug shows the large number at once; tipping it to drink pours the top of the
+#   - a tap on the mug shows the weather and the time in range by turns; tipping it to drink pours the top of the
 #     curve out as sand while the face gapes (motion.py)
 #   - at night (night mode, by default 22-07 local time at 40 %) the display dims, the face moves slower and yawns, and
 #     in the morning it wakes with a big yawn and a few rays of sun; with the night clock on
@@ -214,6 +214,7 @@ _wake_at = -WAKE_F
 _who = None             # (index, letter) of the person shown, with two people
 _weather = None         # an object with draw(frame) while there is fresh weather, else None
 _motion = None          # a motion.Motion while the mug has a motion sensor
+_tapped = None          # the view the latest tap showed
 _slots = {}             # person index -> (_newest, _zone_prev, _hum) while the other is shown
 _seed = 12345
 
@@ -228,7 +229,8 @@ def _rand(n):
 def reset():
     global _frame, _newest, _zone_prev, _from, _to, _slide_at, _view_at, _eye_y
     global _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until
-    global _shades_at, _hum, _yawn_at, _night, _wake_at, _who
+    global _shades_at, _hum, _yawn_at, _night, _wake_at, _who, _tapped
+    _tapped = None
     _frame, _newest, _zone_prev, _from, _to, _who = 0, None, None, None, None, None
     _slots.clear()
     _slide_at, _view_at, _eye_y = -SLIDE_F, 0, 1.0
@@ -527,13 +529,19 @@ def view():
 
 
 def skip():
-    """A tap: from the graph show the large number now, from a short view the next one; the
-    cycle then goes on from there."""
-    global _view_at
+    """A tap shows the weather and the time in range by turns (only the time in range without
+    weather); the cycle then goes on from there."""
+    global _view_at, _tapped
     shows = _shows()
     v = view()
-    k = 0 if v == "graph" else (shows.index(v) + 1) % len(shows)
-    _view_at = _frame - k * (GRAPH_F + VIEW_F) - GRAPH_F
+    if "weather" not in shows:
+        want = "tir"
+    elif v in ("weather", "tir"):
+        want = "tir" if v == "weather" else "weather"
+    else:
+        want = "tir" if _tapped == "weather" else "weather"
+    _tapped = want
+    _view_at = _frame - shows.index(want) * (GRAPH_F + VIEW_F) - GRAPH_F
 
 
 def _breathe(z, stale):
@@ -663,10 +671,11 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
         if when is not None:
             views.letter(_who, 11)
     elif v == "weather":
-        _weather.draw(_frame)
+        _weather.draw(_frame, None if when is None else views.hhmm(when))
     elif v == "tir":
-        views.tir(readings, low, high, _who is not None)
-        views.letter(_who, 0)
+        views.tir(readings, low, high, _who is not None, when, _who)
+        if when is None:
+            views.letter(_who, 0)
     else:
         _draw_graph(readings, stale, low, high, unit, when)
     if extras.new_year(when):
