@@ -104,7 +104,13 @@
             <option value="100">100 %</option>
           </select>
         </label>
-        <p class="hint" data-t="nightHint">At night the mug dims its display to this brightness, and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.</p>
+        <label><span data-t="nightClock">Clock at night</span>
+          <select name="nightClock">
+            <option value="on" data-t="nightOn" selected>On</option>
+            <option value="off" data-t="nightOff">Off</option>
+          </select>
+        </label>
+        <p class="hint" data-t="nightHint">At night the mug dims its display to this brightness. With the clock on it shows the time with the glucose value under it; with it off, the graph stays and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.</p>
 
         <button id="save" type="submit" class="primary" data-t="save">Save on the mug</button>
         <button id="forget" type="button" class="danger" data-t="forget" hidden>Remove the login from the mug</button>
