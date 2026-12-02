@@ -2,8 +2,9 @@
 # readings in columns 1-31), and at the top a small face plus the current value. Column 0 is a
 # light-grey bar that fills from the bottom up until the mug next asks Dexcom for a value.
 #
-# The face's colour and mouth show where the value is (green smile in range, yellow straight
-# mouth high, red frown low); its eyes look up while glucose rises and down while it falls.
+# The face's mouth shows where the value is (a smile in range, a straight mouth high, a frown
+# low), drawn in skin colour; its eyes, blue, green or brown (a setting), look up while glucose
+# rises and down while it falls. With a stale value the whole face turns grey.
 #
 # It is animated at the loop's 10 frames per second:
 #   - the face blinks and now and then glances sideways; its eyes glide to the trend row
@@ -17,7 +18,7 @@
 #   - every few minutes a small pink critter walks along the top of the curve, in front of the
 #     face and number: it jumps up steep steps, sleds down steep slopes, rests, waves to the
 #     face, and on the day after a good day meets a friend (critter.py)
-#   - after two hours in range the face puts on sunglasses for half a minute
+#   - after two hours in range the face puts on brown sunglasses for half a minute
 #   - at night (night mode, by default 22-07 local time at 40 %) the display dims, the face moves slower and yawns, and
 #     in the morning it wakes with a big yawn and a few rays of sun; with the night clock on
 #     (a setting) the night shows a dimmed clock with the glucose value under it instead
@@ -52,10 +53,11 @@ TREND_RATE = 1.0        # mg/dL per minute; Dexcom calls anything slower "flat"
 # 0 bg, 1 band, 2 low, 3 lowDim, 4 inrange, 5 inrangeDim, 6 high, 7 highDim, 8 white, 9 gray, 10 amber,
 # 11 blue (Bluetooth connected), 12 light grey (time to the next value), 13 pink (the critter),
 # 14 mint (its friend), 15 near-black grey (the forecast's ghost bars, unlike any measured value)
-BASE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0x781818, 0x3CDC5A, 0x186028, 0xFAC828, 0x785C10,
+BASE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0xF0B48C, 0x3CDC5A, 0x3C8CFF, 0xFAC828, 0x8A4622,
         0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4, 0xFF8FB0, 0x64E6D2, 0x24242A]
-BG, BAND, RED, WHITE, GRAY, AMBER, BLUE, LIGHT, PINK, MINT = 0, 1, 2, 8, 9, 10, 11, 12, 13, 14
-GHOST = 15
+BG, BAND, RED, SKIN, EYE, SHADES_COL = 0, 1, 2, 3, 5, 7
+WHITE, GRAY, AMBER, BLUE, LIGHT, PINK, MINT, GHOST = 8, 9, 10, 11, 12, 13, 14, 15
+EYES = (0x3C8CFF, 0x3CDC5A, 0xC47A3A)   # blue, green, brown: EYE is set to one of them
 GRAPH_X = 1             # the graph's first column; column 0 holds the countdown bar
 FORECAST_W = 2          # the last two columns hold the forecast ...
 DATA_W = W - GRAPH_X - FORECAST_W   # ... and the 6 hours of readings the 29 before them
@@ -76,9 +78,9 @@ def _mix(a, b, t):
 
 def _gradient():
     out = []
-    for dim, full in ((3, 2), (5, 4), (7, 6)):
+    for dim, full in ((0x781818, 2), (0x186028, 4), (0x785C10, 6)):   # dark red, green, yellow
         for k in range(GRAD_STEPS):
-            out.append(_mix(BASE[dim], BASE[full], 0.6 * k / (GRAD_STEPS - 1)))
+            out.append(_mix(dim, BASE[full], 0.6 * k / (GRAD_STEPS - 1)))
     return out
 
 
@@ -159,6 +161,15 @@ def set_see_through(pct):
     if pct != _see_through:
         _see_through = pct
         _apply_palette()
+
+
+def set_eyes(i):
+    # the eye colour: 0 blue, 1 green, 2 brown
+    rgb = EYES[i] if 0 <= i < len(EYES) else EYES[0]
+    if rgb != PALETTE[EYE]:
+        PALETTE[EYE] = rgb
+        if _see_through is not None:
+            _apply_palette()
 
 
 def set_night_brightness(pct):
@@ -267,10 +278,6 @@ def _full(z):
     return 2 if z == "low" else (6 if z == "high" else 4)
 
 
-def _dim(z):
-    return 3 if z == "low" else (7 if z == "high" else 5)
-
-
 def _row(v):
     t = (v - Y_LO) / (Y_HI - Y_LO)
     t = 0.0 if t < 0 else (1.0 if t > 1 else t)
@@ -348,30 +355,32 @@ def _eyes_state(stale, greet=False):
 
 
 def _face(x, mood, direction, col, eyes, glance):
+    # col: grey turns the whole face grey
     global _eye_y
     target = 1 - direction
     _eye_y += max(-0.25, min(0.25, target - _eye_y))   # glide a row in 4 frames
     row = int(_eye_y + 0.5)
     mouth = MOUTHS[mood]
+    skin, eye = (GRAY, GRAY) if col == GRAY else (SKIN, EYE)
     if eyes in ("sleep", "yawn") or (eyes == "wake" and _frame < _wake_at + WAKE_F // 2):
         for dx in (0, 1, 3, 4):
-            pyxel.pset(x + dx, 2, col)
+            pyxel.pset(x + dx, 2, skin)                 # closed eyelids
         if eyes != "sleep":
             mouth = YAWN
     elif eyes == "shades":
         drop = max(0, 3 - (_frame - _shades_at))     # they slide down into place
-        _glyph(x, 1 - drop, SHADES, col)
+        _glyph(x, 1 - drop, SHADES, SHADES_COL)        # brown, darker than brown eyes
     elif eyes in ("wink", "greet"):
-        pyxel.pset(x + 1, row, col)
-        pyxel.pset(x + 3, row, col)
-        pyxel.pset(x + 4, row, col)
+        pyxel.pset(x + 1, row, eye)
+        pyxel.pset(x + 3, row, skin)                    # the winking eye is shut
+        pyxel.pset(x + 4, row, skin)
     elif eyes in ("open", "wake"):
-        pyxel.pset(x + 1 + glance, row, col)
-        pyxel.pset(x + 3 + glance, row, col)
+        pyxel.pset(x + 1 + glance, row, eye)
+        pyxel.pset(x + 3 + glance, row, eye)
     for r, line in enumerate(mouth):
         for c in range(FACE_W):
             if line[c] == "1":
-                pyxel.pset(x + c, 4 + r, col)
+                pyxel.pset(x + c, 4 + r, skin)
 
 
 def _glyph(x, y, rows, col, sx=1, sy=1):

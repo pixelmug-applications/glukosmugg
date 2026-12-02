@@ -2,7 +2,8 @@
 # Kept apart from __main__.py so each module compiles in less memory on the mug.
 #
 # settings.json: {"people": [person, person?], "unit", "low", "high" (mg/dL), "seeThrough",
-#   "night", "nightStart", "nightEnd", "nightBright", "nightClock", "tz", "weather"?}
+#   "night", "nightStart", "nightEnd", "nightBright", "nightClock", "eyes" (0 blue, 1 green, 2 brown),
+#   "tz", "weather"?}
 # weather: {"lat", "lon" (rounded to 2 decimals, about 1 km), "f": true for degrees Fahrenheit}
 # person: {"src": "dexcom" | "libre" | "ns", "name": one letter,
 #   dexcom: "user", "pass", "region" (eu | us);  libre: "user", "pass", "idx" (which followed person);
@@ -142,6 +143,7 @@ def check(incoming, old):
     if night_clock not in (True, False):
         raise ValueError("nightClock must be true or false")
     night_bright = int(number(incoming.get("nightBright", old.get("nightBright", graph.NIGHT_BRIGHT)), "nightBright", 0, 100))
+    eyes = int(number(incoming.get("eyes", old.get("eyes", 0)), "eyes", 0, 2))
     tz = incoming.get("tz", old.get("tz"))
     if tz is not None:
         if not isinstance(tz, dict) or tz.get("rule") not in ("eu", "us", "none"):
@@ -154,7 +156,7 @@ def check(incoming, old):
         raise ValueError("low must be below high")
     value = {"people": people, "unit": unit, "low": low, "high": high, "seeThrough": int(see),
              "night": night, "nightStart": night_start, "nightEnd": night_end,
-             "nightBright": night_bright, "nightClock": night_clock}
+             "nightBright": night_bright, "nightClock": night_clock, "eyes": eyes}
     if tz is not None:
         value["tz"] = tz
     w = weather(incoming.get("weather", old.get("weather")), old.get("weather"))

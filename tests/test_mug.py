@@ -228,7 +228,42 @@ class MugTest(unittest.TestCase):
         self.assertEqual(micropyxel.palette[graph.SHADE + 4], graph._shaded(green, 40))
         self.login(seeThrough=70)
         self.assertEqual(micropyxel.palette[graph.SHADE + 4], graph._shaded(green, 70))
-        self.assertEqual(self.m["read_state"]()["seeThrough"], 70)
+        self.assertEqual(self.m["read_state"]()["s"], 70)
+
+    # ------------------------------------------------------------ eye colour
+    def test_eye_colour_setting_and_skin_coloured_mouth(self):
+        graph = self.m["graph"]
+        self.login()
+        self.assertEqual(micropyxel.palette[graph.EYE], graph.EYES[0])   # blue by default
+        self.assertEqual(self.m["read_state"]()["e"], 0)
+        for i in (0, 1, 2):                                      # blue, green, brown
+            self.send({"eyes": i})
+            self.assertEqual(micropyxel.palette[graph.EYE], graph.EYES[i])
+            self.assertEqual(micropyxel.palette[graph.SHADE + graph.EYE], graph._shaded(graph.EYES[i], 40))
+            self.assertEqual(self.m["read_state"]()["e"], i)
+        self.send({"low": 80})                                   # left out: the mug keeps brown
+        self.assertEqual(self.m["read_state"]()["e"], 2)
+        with self.assertRaises(ValueError):
+            self.send({"eyes": 3})
+        for last, mood in ((120, "smile"), (250, "flat"), (60, "frown")):
+            graph.reset()
+            readings = self.series(last)
+            self.frames(readings, 30)
+            if mood == "smile":                                  # two hours in range: brown shades
+                top = [micropyxel.frame[y * 32 + x] for y in (1, 2) for x in range(32)]
+                self.assertEqual(top.count(graph.SHADES_COL), 9)
+                self.assertNotEqual(micropyxel.palette[graph.SHADES_COL], micropyxel.palette[graph.EYE])
+            graph._shades_at = -graph.SHADES_F                   # shades off
+            self.frames(readings, 1)
+            face = [micropyxel.frame[y * 32 + x] for y in range(7) for x in range(32)]
+            self.assertIn(graph.EYE, face, mood)
+            mouth = [micropyxel.frame[y * 32 + x] for y in (4, 5) for x in range(32)]
+            self.assertIn(graph.SKIN, mouth, mood)
+        graph.reset()
+        self.frames(self.series(120), 30, stale=True)            # an old value: all grey
+        top = set(micropyxel.frame[:7 * 32])
+        self.assertNotIn(graph.EYE, top)
+        self.assertNotIn(graph.SKIN, top)
 
     # ------------------------------------------------------------ countdown bar
     def column0(self):

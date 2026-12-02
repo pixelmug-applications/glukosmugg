@@ -82,6 +82,7 @@ def save_settings(value):
 def use_settings(value):
     global settings, feeds, shown, sky
     settings = value
+    graph.set_eyes((value or {}).get("eyes", 0))
     graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
     graph.set_night_brightness((value or {}).get("nightBright", graph.NIGHT_BRIGHT))
     graph.set_night_clock((value or {}).get("nightClock", True))
@@ -187,14 +188,16 @@ def _person_state(feed):
 def read_state():
     """The state the settings page shows. Keep it small (STATE_MAX): only what the page uses,
     each person packed as a list (_person_state), night mode as [on, start, end, brightness,
-    clock] with 1/0 for on/off, weather as 0 off / 1 on in C / 2 on in F. Never a password or token."""
+    clock] with 1/0 for on/off, "s" the see-through percent, "e" the eyes (0 blue, 1 green, 2 brown),
+    weather as 0 off / 1 on in C / 2 on in F. Never a password or token."""
     s = settings or {}
     return {
         "p": [_person_state(f) for f in feeds],
         "unit": s.get("unit", "mmol"),
         "low": int(s.get("low", 70)),
         "high": int(s.get("high", 180)),
-        "seeThrough": s.get("seeThrough", graph.SEE_THROUGH),
+        "s": s.get("seeThrough", graph.SEE_THROUGH),
+        "e": s.get("eyes", 0),
         "night": [int(s.get("night", True)), s.get("nightStart", clock.NIGHT_START),
                   s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT),
                   int(s.get("nightClock", True))],

@@ -7,9 +7,9 @@ most other CGM setups: xDrip+, Juggluco, AAPS, Loop, and bridges for Medtronic a
 The mug logs in to the source,
 reads the last 6 hours once per sensor reading (every 5 minutes, 20 s after the
 next reading is due) and draws a 32×16 graph: one bar per column, and at the top a small face
-and the current value. The face's colour and mouth show where the value is (green smile in
-range, yellow straight mouth high, red frown low) and its eyes look up while glucose rises and
-down while it falls. Everything turns grey when the newest value is older than 16 minutes. Behind the face and number
+and the current value. The face's skin-coloured mouth shows where the value is (a smile in
+range, a straight mouth high, a frown low) and its eyes, blue, green or brown as you choose on
+the settings page, look up while glucose rises and down while it falls. Everything turns grey when the newest value is older than 16 minutes. Behind the face and number
 the graph shows through a dark panel; how much (40 % by default) is a setting on the settings page.
 The leftmost column is a light-grey bar that fills from the bottom up while the mug waits to
 fetch the next value, and starts empty again after each fetch. The two rightmost columns are a
@@ -47,7 +47,7 @@ passes, and the face winks back. On the day after a good day (at least 70 % of y
 readings in range) a mint-green friend comes from the other side and they meet with a heart;
 the mug counts the days itself, so after a restart that takes a full day again. After an hour
 in range the face now and then hums a few rising notes, and after two hours it puts on
-sunglasses for half a minute. In December a little snow falls now and then and settles on the
+brown sunglasses for half a minute. In December a little snow falls now and then and settles on the
 bars; on Christmas Eve the face wears a red hat, on Midsummer Eve a crown of flowers, and the
 first 20 minutes of the new year have fireworks (night mode steps aside for them). **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the
 hours and the brightness are settings, 0 % turns the display dark) dims the display, slows the
