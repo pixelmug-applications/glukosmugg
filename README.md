@@ -13,9 +13,10 @@ down while it falls. Everything turns grey when the newest value is older than 1
 the graph shows through a dark panel; how much (40 % by default) is a setting on the settings page.
 The leftmost column is a light-grey bar that fills from the bottom up while the mug waits to
 fetch the next value, and starts empty again after each fetch. The two rightmost columns are a
-**forecast**: dotted violet bars where glucose would be in 10 and 20 minutes if it kept the slope
-of the last 20 minutes. Violet is used for nothing else, so the forecast never looks like a
-measured value (it is only a guess, and left out when the value is old or the data has gaps).
+**forecast**: faint, near-black grey ghost bars with a light-grey top where glucose would be in
+10 and 20 minutes if it kept the slope of the last 20 minutes. Grey is no zone's colour, so the
+forecast never looks like a measured value (it is only a guess, and left out when the value is
+old or the data has gaps).
 
 Each person can have a **backup source**: a Nightscout site the mug asks when the main source
 does not answer (or has rejected the login). The countdown bar turns amber while the backup is
