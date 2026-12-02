@@ -1,0 +1,183 @@
+# weather.py — the weather at a chosen place, as one more short view in the graph's cycle:
+# an animated picture on the left (sun, moon and stars, clouds, fog, rain, snow, thunder) and
+# the temperature on the right.
+#
+# The data come from Open-Meteo (open-meteo.com, free, no key or account): one small HTTPS call
+# every 30 minutes with the place's latitude and longitude, rounded to about 1 km by the page.
+# Nothing else is sent. Imported only when weather is switched on in the settings.
+
+import json
+import math
+import time
+
+import requests
+
+URL = ("https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f"
+       "&current=temperature_2m,weather_code,is_day")
+TIMEOUT = 15
+EVERY_MS = 30 * 60000          # ask every 30 minutes ...
+RETRY_MS = 5 * 60000           # ... or 5 minutes after a failure
+FRESH_MS = 3 * 3600000         # older weather is not shown at all
+
+# The picture's kind, from the WMO weather code Open-Meteo gives.
+def kind(code, day=True):
+    if code in (0, 1):
+        return "sun" if day else "moon"
+    if code == 2:
+        return "partly" if day else "cloud"
+    if code in (45, 48):
+        return "fog"
+    if 51 <= code <= 57:
+        return "drizzle"
+    if 71 <= code <= 77 or code in (85, 86):
+        return "snow"
+    if code >= 95:
+        return "thunder"
+    if 61 <= code <= 67 or 80 <= code <= 82:
+        return "rain"
+    return "cloud"
+
+
+class Weather:
+    def __init__(self, lat, lon, fahrenheit=False):
+        self.lat = lat
+        self.lon = lon
+        self.fahrenheit = fahrenheit
+        self.temp = None        # degrees C
+        self.code = None        # WMO weather code
+        self.day = True
+        self.got_at = None      # ticks_ms of the last answer
+        self.next_fetch = None  # ticks_ms when to ask next (None = now)
+
+    def due(self):
+        return self.next_fetch is None or time.ticks_diff(time.ticks_ms(), self.next_fetch) >= 0
+
+    def fetch(self):
+        """Ask Open-Meteo once; on failure try again in 5 minutes. Never raises."""
+        response = None
+        wait = RETRY_MS
+        try:
+            response = requests.get(URL % (self.lat, self.lon), timeout=TIMEOUT)
+            if response.status_code == 200:
+                cur = json.loads(response.text)["current"]
+                self.temp = float(cur["temperature_2m"])
+                self.code = int(cur["weather_code"])
+                self.day = bool(cur.get("is_day", 1))
+                self.got_at = time.ticks_ms()
+                wait = EVERY_MS
+                print("weather", self.temp, "C, code", self.code)
+            else:
+                print("weather: HTTP", response.status_code)
+        except Exception as e:
+            print("weather error:", repr(e)[:60])
+        finally:
+            if response is not None:
+                response.close()
+        self.next_fetch = time.ticks_add(time.ticks_ms(), wait)
+
+    def fresh(self):
+        return self.got_at is not None and time.ticks_diff(time.ticks_ms(), self.got_at) < FRESH_MS
+
+    def text(self):
+        t = self.temp * 9 / 5 + 32 if self.fahrenheit else self.temp
+        n = int(math.floor(t + 0.5))
+        return "0" if n == 0 else str(n)
+
+    def draw(self, frame):
+        draw(frame, kind(self.code, self.day), self.text())
+
+
+# ---------------------------------------------------------------- the picture
+CLOUD = ("....11.....",
+         "..11111.11.",
+         ".1111111111",
+         "11111111111",
+         ".111111111.")
+DEGREE = ("11", "11")
+BOLT = ("..1", ".1.", "111", ".1.", "1..")
+ICON_W = 13              # the picture takes columns 1-13; the temperature the rest
+
+
+def _cloud(g, x, y, col, under):
+    g._glyph(x, y, CLOUD, col)
+    g._glyph(x, y + 4, (CLOUD[4],), under)            # a darker underside
+
+
+def _sun(g, cx, cy, r, frame, rays=True):
+    for y in range(-r, r + 1):
+        for x in range(-r, r + 1):
+            if x * x + y * y <= r * r + r:
+                g.pyxel.pset(cx + x, cy + y, 6)
+    if not rays:
+        return
+    long_ = (frame // 6) % 2                           # straight and slanted rays take turns
+    for k in range(8):                                # growing longer, so the sun seems to shine
+        dx, dy = ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1))[k]
+        d0 = r + 1 if dx and dy else r + 2            # a diagonal step is longer
+        n = 2 if k % 2 == long_ else 1
+        for d in range(d0, d0 + n):
+            g.pyxel.pset(cx + dx * d, cy + dy * d, g.AMBER)
+
+
+def _moon(g, frame):
+    for y in range(-4, 5):
+        for x in range(-4, 5):
+            if x * x + y * y <= 20 and (x - 2) * (x - 2) + (y + 1) * (y + 1) > 10:
+                g.pyxel.pset(6 + x, 8 + y, g.LIGHT)
+    for i, (sx, sy) in enumerate(((10, 2), (2, 1), (12, 7), (9, 13), (1, 12))):
+        if (frame // 6 + i * 3) % 7 < 5:                # stars twinkle out of step
+            g.pyxel.pset(sx, sy, g.WHITE if (frame // 6 + i) % 3 else g.GRAY)
+
+
+def _falling(g, frame, n, speed, col, wobble=False, x0=2, y0=6):
+    """n drops or flakes falling from under the cloud, each in its own column and phase."""
+    for k in range(n):
+        x = x0 + (k * 7) % 11
+        y = y0 + (frame * speed // 4 + k * 7) % (g.H - y0)
+        if wobble:
+            x += (1, 0, -1, 0)[(frame // 4 + k) % 4]
+        g.pyxel.pset(x, y, col)
+        if speed >= 4 and y > y0:
+            g.pyxel.pset(x, y - 1, col)               # rain falls in streaks
+
+
+def draw(frame, what, temp):
+    import graph as g
+    drift = (0, 1, 2, 1)[(frame // 8) % 4]             # clouds sway to and fro
+    if what == "sun":
+        _sun(g, 7, 8, 3, frame)
+    elif what == "moon":
+        _moon(g, frame)
+    elif what == "partly":
+        _sun(g, 8, 5, 2, frame)
+        _cloud(g, 1 + drift, 8, g.WHITE, g.LIGHT)
+    elif what == "fog":
+        for row in range(3, 15, 3):
+            shift = (frame // 3 + row) % 12 if row % 2 else 11 - (frame // 3 + row) % 12
+            for x in range(1, ICON_W + 1):
+                if (x + shift) % 6 < 4:
+                    g.pyxel.pset(x, row, g.LIGHT if row % 2 else g.GRAY)
+    else:
+        dark = what in ("rain", "thunder")
+        if what == "cloud":
+            _cloud(g, 3 - drift, 3, g.GRAY, g.GRAY)
+            _cloud(g, 1 + drift, 7, g.LIGHT, g.GRAY)
+        else:
+            _cloud(g, 1 + drift, 0, g.GRAY if dark else g.LIGHT, g.GRAY)
+        if what == "drizzle":
+            _falling(g, frame, 4, 2, g.BLUE)
+        elif what == "rain":
+            _falling(g, frame, 6, 5, g.BLUE)
+        elif what == "snow":
+            _falling(g, frame, 7, 1, g.WHITE, True)
+        elif what == "thunder":
+            _falling(g, frame, 5, 5, g.BLUE)
+            if frame % 25 < 4:                           # a flash every 2.5 s
+                g._glyph(5, 6, BOLT, 6, 2, 2)
+    # the temperature, large if it fits, with a small degree sign
+    room = g.W - ICON_W - 2
+    sx = 2 if g._text_width(temp, 2) + 3 <= room else 1
+    width = g._text_width(temp, sx) + 3
+    x = ICON_W + 2 + (room - width) // 2
+    g._text(x, 3, temp, g.WHITE, sx, 2)
+    g._glyph(x + width - 2, 3, DEGREE, g.WHITE)

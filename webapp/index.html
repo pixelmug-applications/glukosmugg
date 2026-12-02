@@ -108,6 +108,30 @@
         </label>
         <p class="hint" data-t="nightHint">At night the mug dims its display to this brightness. With the clock on it shows the time with the glucose value under it; with it off, the graph stays and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.</p>
 
+        <legend class="second" data-t="weather">Weather</legend>
+        <label><span data-t="weatherShow">Show the weather</span>
+          <select name="weather">
+            <option value="off" data-t="nightOff" selected>Off</option>
+            <option value="on" data-t="nightOn">On</option>
+          </select>
+        </label>
+        <div id="weather-fields" class="weather" hidden>
+          <p id="place-line" class="place"></p>
+          <div class="search">
+            <input name="place" type="search" autocapitalize="words" spellcheck="false" maxlength="80">
+            <button id="find-place" type="button" class="ghost" data-t="find">Find</button>
+          </div>
+          <select name="placePick" aria-label="Place" hidden></select>
+          <button id="here" type="button" class="ghost" data-t="here">Use this phone’s location</button>
+          <label><span data-t="tempUnit">Temperature in</span>
+            <select name="tempUnit">
+              <option value="c">°C</option>
+              <option value="f">°F</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" data-t="weatherHint">Every third short view between the graphs shows the weather at the place you choose: sun, moon, clouds, fog, rain, snow or thunder, animated, with the temperature.</p>
+
         <button id="save" type="submit" class="primary" data-t="save">Save on the mug</button>
         <button id="forget" type="button" class="danger" data-t="forget" hidden>Remove the logins from the mug</button>
       </fieldset>
@@ -121,6 +145,7 @@
       <p data-t="safety2">Values can be late, missing or wrong: the sources upload with a delay, the forecast is only a guess, and the mug depends on Wi-Fi and on the sources’ servers. The mug has no alarms.</p>
       <p data-t="safety3">Not made by, affiliated with or endorsed by Dexcom, Inc., Abbott or the Nightscout project. Dexcom and Dexcom Share are trademarks of Dexcom, Inc.; FreeStyle Libre and LibreLinkUp of Abbott. The mug uses their follower services, which can change or stop working at any time.</p>
       <p data-t="safety4">Your logins and tokens are sent over Bluetooth to the mug and stored there unencrypted, and the mug talks directly to the sources. This page does not store them or send them anywhere except the mug. Remove the logins before you give the mug away.</p>
+      <p data-t="safety6">With weather on, the mug asks Open-Meteo (open-meteo.com) every 30 minutes for the weather at the chosen place, rounded to about 1 km; nothing else is sent. The place search sends what you type to Open-Meteo. Weather data by Open-Meteo.com, CC BY 4.0.</p>
       <p data-t="safety5">Provided as is, without warranty. Use at your own risk.</p>
     </section>
   </main>

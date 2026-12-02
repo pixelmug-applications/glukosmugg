@@ -2,7 +2,8 @@
 # Kept apart from __main__.py so each module compiles in less memory on the mug.
 #
 # settings.json: {"people": [person, person?], "unit", "low", "high" (mg/dL), "seeThrough",
-#   "night", "nightStart", "nightEnd", "nightBright", "nightClock", "tz"}
+#   "night", "nightStart", "nightEnd", "nightBright", "nightClock", "tz", "weather"?}
+# weather: {"lat", "lon" (rounded to 2 decimals, about 1 km), "f": true for degrees Fahrenheit}
 # person: {"src": "dexcom" | "libre" | "ns", "name": one letter,
 #   dexcom: "user", "pass", "region" (eu | us);  libre: "user", "pass", "idx" (which followed person);
 #   ns: "url", "token";  optional "backup": {"url", "token"}, a Nightscout site asked when the
@@ -97,6 +98,22 @@ def person(new, old, i):
     return out
 
 
+def weather(new, old):
+    """None (off) or {lat, lon, f}. The page sends null to switch it off, and may leave out the
+    place to keep the stored one."""
+    if new is None:
+        return None
+    if not isinstance(new, dict):
+        raise ValueError("weather must be an object or null")
+    old = old or {}
+    lat = round(number(new.get("lat", old.get("lat")), "lat", -90, 90), 2)
+    lon = round(number(new.get("lon", old.get("lon")), "lon", -180, 180), 2)
+    f = new.get("f", old.get("f", False))
+    if type(f) is not bool:
+        raise ValueError("f must be true or false")
+    return {"lat": lat, "lon": lon, "f": f}
+
+
 def check(incoming, old):
     """The settings to keep, from what the WebApp sent and what the mug had; ValueError if
     anything is wrong (then nothing changes). Empty secrets keep the stored ones."""
@@ -140,4 +157,7 @@ def check(incoming, old):
              "nightBright": night_bright, "nightClock": night_clock}
     if tz is not None:
         value["tz"] = tz
+    w = weather(incoming.get("weather", old.get("weather")), old.get("weather"))
+    if w is not None:
+        value["weather"] = w
     return value

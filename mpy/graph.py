@@ -26,6 +26,8 @@
 #   - the two rightmost columns are a forecast, in greys so it never looks measured: faint
 #     ghost bars with a light-grey top where the slope of the last 20 minutes leads in 10 and
 #     20 minutes (forecast.py)
+#   - with weather switched on, a third short view shows the weather at a chosen place: an
+#     animated sun, moon, clouds, fog, rain, snow or thunder and the temperature (weather.py)
 #   - with two people the graph switches between them with a small letter in the corner, and the
 #     night clock shows both values; the countdown bar turns amber while a backup source is used
 # None of it is an alarm: the mug has no alarms, and nothing flashes for a low value.
@@ -197,6 +199,7 @@ _yawn_at = 0
 _night = 0.0
 _wake_at = -WAKE_F
 _who = None             # (index, letter) of the person shown, with two people
+_weather = None         # an object with draw(frame) while there is fresh weather, else None
 _slots = {}             # person index -> (_newest, _zone_prev, _hum) while the other is shown
 _seed = 12345
 
@@ -226,6 +229,12 @@ def set_night_clock(on):
     """At night, a dimmed clock with the glucose value under it replaces the graph."""
     global _night_clock
     _night_clock = bool(on)
+
+
+def set_weather(w):
+    """The weather view joins the cycle while w (weather.Weather with fresh data) is not None."""
+    global _weather
+    _weather = w
 
 
 def set_friend(on):
@@ -485,15 +494,14 @@ def _switch(who):
 
 
 def view():
-    """graph | big | tir, cycling: graph 30 s, number 4 s, graph 30 s, time in range 4 s."""
-    pos = (_frame - _view_at) % (2 * (GRAPH_F + VIEW_F))
-    if pos < GRAPH_F:
+    """graph | big | weather | tir, cycling: graph 30 s, then the large number for 4 s, graph 30 s,
+    the weather for 4 s (when there is weather), graph 30 s, the time in range for 4 s."""
+    round_ = GRAPH_F + VIEW_F
+    shows = ("big", "weather", "tir") if _weather is not None else ("big", "tir")
+    pos = (_frame - _view_at) % (len(shows) * round_)
+    if pos % round_ < GRAPH_F:
         return "graph"
-    if pos < GRAPH_F + VIEW_F:
-        return "big"
-    if pos < 2 * GRAPH_F + VIEW_F:
-        return "graph"
-    return "tir"
+    return shows[pos // round_]
 
 
 def _breathe(z, stale):
@@ -612,6 +620,8 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
         views.big(readings, stale, low, high, unit, when)
         if when is not None:
             views.letter(_who, 11)
+    elif v == "weather":
+        _weather.draw(_frame)
     elif v == "tir":
         views.tir(readings, low, high, _who is not None)
         views.letter(_who, 0)
