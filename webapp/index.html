@@ -35,21 +35,16 @@
 
     <form id="form" class="card" autocomplete="off">
       <fieldset id="fields" disabled>
-        <legend data-t="dexcom">Dexcom Share</legend>
-        <p class="hint" data-t="dexcomHint">The login you use in the Dexcom app (the sharing account, not a follower). It is sent over Bluetooth straight to the mug and stored only there.</p>
-        <label><span data-t="username">Username or e-mail</span>
-          <input name="username" type="text" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="120">
-        </label>
-        <label><span data-t="password">Password</span>
-          <input name="password" type="password" maxlength="120">
-        </label>
-        <p id="keep" class="hint" data-t="keep" hidden>Leave a field empty to keep what the mug already has.</p>
-        <label><span data-t="region">Region</span>
-          <select name="region">
-            <option value="eu" data-t="regionEu">Outside the US (EU)</option>
-            <option value="us" data-t="regionUs">USA</option>
+        <legend data-t="source">Glucose</legend>
+        <div id="people"></div>
+        <label><span data-t="second">Follow a second person</span>
+          <select name="second">
+            <option value="no" data-t="secondNo" selected>No</option>
+            <option value="yes" data-t="secondYes">Yes</option>
           </select>
         </label>
+        <p class="hint" data-t="secondHint">The mug takes turns showing the two, with each one’s letter in the corner, and stays on the one who is low. At night the clock shows both values.</p>
+        <p id="keep" class="hint" data-t="keep" hidden>Leave a field empty to keep what the mug already has.</p>
 
         <legend class="second" data-t="display">On the mug</legend>
         <label><span data-t="unit">Unit</span>
@@ -63,6 +58,7 @@
           <label><span data-t="high">High</span><input name="high" type="number" step="0.1" inputmode="decimal" required></label>
         </div>
         <p class="hint" data-t="rangeHint">The face, the colour of the number and the bars follow this range.</p>
+        <p class="hint" data-t="forecastHint">The two rightmost columns of the graph are a forecast, as faint grey ghost bars: where glucose would be in 10 and 20 minutes if it kept the slope of the last 20 minutes. Only a guess, never a measured value.</p>
         <label><span data-t="seeThrough">See-through behind the number</span>
           <select name="seeThrough">
             <option value="0">0 %</option>
@@ -113,7 +109,7 @@
         <p class="hint" data-t="nightHint">At night the mug dims its display to this brightness. With the clock on it shows the time with the glucose value under it; with it off, the graph stays and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.</p>
 
         <button id="save" type="submit" class="primary" data-t="save">Save on the mug</button>
-        <button id="forget" type="button" class="danger" data-t="forget" hidden>Remove the login from the mug</button>
+        <button id="forget" type="button" class="danger" data-t="forget" hidden>Remove the logins from the mug</button>
       </fieldset>
     </form>
 
@@ -122,12 +118,69 @@
     <section class="card safety" aria-labelledby="safety-title">
       <h2 id="safety-title" data-t="safetyTitle">Safety and privacy</h2>
       <p data-t="safety1">GlukosMugg is not a medical device. Do not use it for diagnosis or treatment, or to decide on insulin, food or other doses. Your CGM app or receiver and its alarms always come first.</p>
-      <p data-t="safety2">Values can be late, missing or wrong: Dexcom Share uploads with a delay, and the mug depends on Wi-Fi and on Dexcom's servers. The mug has no alarms.</p>
-      <p data-t="safety3">Not made by, affiliated with or endorsed by Dexcom, Inc. Dexcom and Dexcom Share are trademarks of Dexcom, Inc. The mug uses the Dexcom Share service, which can change or stop working at any time.</p>
-      <p data-t="safety4">Your login is sent over Bluetooth to the mug and stored there unencrypted, and the mug talks directly to Dexcom. This page does not store your login or send it anywhere except the mug. Remove the login before you give the mug away.</p>
+      <p data-t="safety2">Values can be late, missing or wrong: the sources upload with a delay, the forecast is only a guess, and the mug depends on Wi-Fi and on the sources’ servers. The mug has no alarms.</p>
+      <p data-t="safety3">Not made by, affiliated with or endorsed by Dexcom, Inc., Abbott or the Nightscout project. Dexcom and Dexcom Share are trademarks of Dexcom, Inc.; FreeStyle Libre and LibreLinkUp of Abbott. The mug uses their follower services, which can change or stop working at any time.</p>
+      <p data-t="safety4">Your logins and tokens are sent over Bluetooth to the mug and stored there unencrypted, and the mug talks directly to the sources. This page does not store them or send them anywhere except the mug. Remove the logins before you give the mug away.</p>
       <p data-t="safety5">Provided as is, without warranty. Use at your own risk.</p>
     </section>
   </main>
+  <template id="person-tpl">
+    <div class="person">
+      <p class="who"></p>
+      <label><span data-t="src">Source</span>
+        <select name="src">
+          <option value="dexcom" data-t="srcDexcom">Dexcom Share</option>
+          <option value="libre" data-t="srcLibre">LibreLinkUp (FreeStyle Libre)</option>
+          <option value="ns" data-t="srcNs">Nightscout</option>
+        </select>
+      </label>
+      <p class="hint for-dexcom" data-t="dexcomHint">The login you use in the Dexcom app (the sharing account, not a follower).</p>
+      <p class="hint for-libre" data-t="libreHint">The login of a LibreLinkUp follower account that follows the person (not the FreeStyle Libre app’s own login).</p>
+      <p class="hint for-ns" data-t="nsHint">Works with every CGM that uploads to Nightscout: xDrip+, Juggluco, AAPS, Loop and others.</p>
+      <label class="for-dexcom for-libre"><span data-t="username">Username or e-mail</span>
+        <input name="user" type="text" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="120">
+      </label>
+      <label class="for-dexcom for-libre"><span data-t="password">Password</span>
+        <input name="pass" type="password" maxlength="120">
+      </label>
+      <label class="for-dexcom"><span data-t="region">Region</span>
+        <select name="region">
+          <option value="eu" data-t="regionEu">Outside the US (EU)</option>
+          <option value="us" data-t="regionUs">USA</option>
+        </select>
+      </label>
+      <label class="for-libre"><span data-t="libreWho">Which person the account follows</span>
+        <select name="idx">
+          <option value="0">1</option>
+          <option value="1">2</option>
+          <option value="2">3</option>
+          <option value="3">4</option>
+        </select>
+      </label>
+      <label class="for-ns"><span data-t="nsUrl">Nightscout address</span>
+        <input name="url" type="url" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="160" placeholder="https://">
+      </label>
+      <label class="for-ns"><span data-t="nsToken">Access token or API secret (if needed)</span>
+        <input name="token" type="password" autocapitalize="off" spellcheck="false" maxlength="120">
+      </label>
+      <label class="for-dexcom for-libre"><span data-t="backup">Backup source</span>
+        <select name="backup">
+          <option value="none" data-t="backupNone" selected>None</option>
+          <option value="ns" data-t="srcNs">Nightscout</option>
+        </select>
+      </label>
+      <p class="hint for-dexcom for-libre" data-t="backupHint">Asked when the source above does not answer. The countdown bar on the left of the mug turns amber while the backup is used.</p>
+      <label class="for-backup"><span data-t="nsUrl">Nightscout address</span>
+        <input name="backupUrl" type="url" inputmode="url" autocapitalize="off" spellcheck="false" maxlength="160" placeholder="https://">
+      </label>
+      <label class="for-backup"><span data-t="nsToken">Access token or API secret (if needed)</span>
+        <input name="backupToken" type="password" autocapitalize="off" spellcheck="false" maxlength="120">
+      </label>
+      <label class="for-two"><span data-t="letter">Letter on the mug</span>
+        <input name="name" type="text" maxlength="1" autocapitalize="characters" spellcheck="false">
+      </label>
+    </div>
+  </template>
   <script type="module" src="./main.js"></script>
 </body>
 </html>

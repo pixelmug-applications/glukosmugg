@@ -16,12 +16,12 @@ TIMEOUT = 15
 
 
 class DexcomError(Exception):
-    pass
+    auth = False
 
 
 class AuthError(DexcomError):
     """Wrong username/password: do not retry until the settings change (Dexcom locks accounts)."""
-    pass
+    auth = True
 
 
 AUTH_CODES = ("AccountPasswordInvalid", "PasswordInvalid", "AccountNotFound", "NotFound",
@@ -105,7 +105,7 @@ class DexcomShare:
         import json
         return json.loads(_post(url, None))
 
-    def readings(self, minutes=360, count=72):
+    def readings(self, now=None, minutes=360, count=72):
         """[(epoch_ms, mg_dl), ...] oldest first. Readings without a time are skipped."""
         had_session = self.session is not None
         try:

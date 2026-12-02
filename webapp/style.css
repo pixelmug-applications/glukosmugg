@@ -64,3 +64,13 @@ button:disabled { opacity: 0.5; cursor: default; }
 .safety p { margin: 0 0 8px; color: #8a8c99; font-size: 12px; line-height: 1.45; }
 .safety p:last-child { margin-bottom: 0; }
 .reading.stale { color: var(--muted); }
+
+.person { display: grid; gap: 12px; min-width: 0; }
+#people { display: grid; gap: 12px; }
+.second-person { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
+.who { margin: 0; font-weight: 600; }
+.who:empty { display: none; }
+[hidden], .person [hidden] { display: none !important; }
+.reading .one { display: block; }
+.reading .one b { font-size: 15px; color: var(--muted); margin-right: 8px; font-weight: 600; }
+.reading .one.low { color: var(--red); } .reading .one.high { color: var(--amber); } .reading .one.stale { color: var(--muted); }

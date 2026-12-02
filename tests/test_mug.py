@@ -100,8 +100,8 @@ class MugTest(unittest.TestCase):
     def test_password_never_leaves_the_mug(self):
         self.login()
         state = self.m["read_state"]()
-        self.assertTrue(state["configured"])
-        self.assertEqual(state["user"], "te***@example.com")
+        self.assertEqual(len(state["p"]), 1)
+        self.assertEqual(state["p"][0][:2], ["d", "te***@example.com"])
         self.assertNotIn("s3cret-pass", json.dumps(state))
         self.assertNotIn("password", state)
 
@@ -109,7 +109,7 @@ class MugTest(unittest.TestCase):
         self.login()
         with open("settings.json") as f:
             saved = json.load(f)
-        self.assertEqual(saved["password"], "s3cret-pass")    # stored on the mug, documented
+        self.assertEqual(saved["people"][0]["pass"], "s3cret-pass")    # stored on the mug, documented
         self.assertEqual(sorted(os.listdir(self.dir)), ["incoming.json", "settings.json"])
 
     def test_empty_fields_keep_the_stored_login(self):
@@ -117,14 +117,15 @@ class MugTest(unittest.TestCase):
         self.send({"unit": "mgdl"})
         with open("settings.json") as f:
             saved = json.load(f)
-        self.assertEqual((saved["username"], saved["password"]), ("tester@example.com", "s3cret-pass"))
+        person = saved["people"][0]
+        self.assertEqual((person["user"], person["pass"]), ("tester@example.com", "s3cret-pass"))
         self.assertEqual((saved["unit"], saved["seeThrough"]), ("mgdl", 70))
 
     def test_forget_removes_the_login(self):
         self.login()
         self.m["forget"]({}, None)
         self.assertFalse(os.path.exists("settings.json"))
-        self.assertEqual(self.m["read_state"]()["status"], "setup")
+        self.assertEqual(self.m["read_state"]()["p"], [])
 
     def test_state_stays_small_enough_for_bluetooth(self):
         # 1.4.0 first sent a 283-byte state and the page's connection dropped at once
@@ -132,8 +133,8 @@ class MugTest(unittest.TestCase):
         self.login(username="a.rather.long.name@example-mail.com", night=False,
                    nightStart=1439, nightEnd=1439, nightBright=100, seeThrough=100,
                    tz={"std": -600, "dst": -540, "rule": "us"}, low=199, high=400, unit="mgdl")
-        self.m["status"] = "error"
-        self.m["readings"][:] = [(NOW - 999 * MINUTE, 399)]
+        self.m["feeds"][0].status = "error"
+        self.m["feeds"][0].readings = [(NOW - 999 * MINUTE, 399)]
         state = self.m["read_state"]()
         self.assertLessEqual(len(json.dumps(state)), self.m["STATE_MAX"], json.dumps(state))
 
@@ -159,21 +160,21 @@ class MugTest(unittest.TestCase):
         self.login()
         requests.handler = dexcom_wrong_password
         self.m["fetch"]()
-        self.assertEqual(self.m["read_state"]()["status"], "auth")
+        self.assertEqual(self.m["read_state"]()["p"][0][2], "auth")
         calls = len(requests.calls)
         CLOCK["ticks"] += 60 * MINUTE
-        self.assertFalse(self.m["due"]())                  # never asks again by itself
+        self.assertIsNone(self.m["due"]())                 # never asks again by itself
         self.assertEqual(len(requests.calls), calls)
         self.login(password="new-pass")                    # until new settings arrive
-        self.assertTrue(self.m["due"]())
+        self.assertEqual(self.m["due"](), 0)
 
     def test_polls_once_per_sensor_reading(self):
         self.login()
         requests.handler = dexcom_ok([120, 125, 130], newest_age_min=1)
         self.m["fetch"]()
         state = self.m["read_state"]()
-        self.assertEqual((state["status"], state["mgdl"]), ("ok", 130))
-        wait = self.m["next_fetch"] - CLOCK["ticks"]
+        self.assertEqual(state["p"][0][2:4], ["ok", 130])
+        wait = self.m["feeds"][0].next_fetch - CLOCK["ticks"]
         self.assertGreaterEqual(wait, 4 * MINUTE)          # never more often than every 4 min
         self.assertLessEqual(wait, 6 * MINUTE)
 
@@ -183,31 +184,31 @@ class MugTest(unittest.TestCase):
         self.m["fetch"]()
         CLOCK["ticks"] += 30 * MINUTE
         self.m["on_connect"](None)
-        self.assertFalse(self.m["due"]())
+        self.assertIsNone(self.m["due"]())
         self.m["on_disconnect"](None, 0)
-        self.assertTrue(self.m["due"]())
+        self.assertEqual(self.m["due"](), 0)
 
     # ------------------------------------------------------------ freshness
     def test_old_reading_turns_grey_with_a_clock(self):
         self.login()
         requests.handler = dexcom_ok([120], newest_age_min=5)
         self.m["fetch"]()
-        self.assertFalse(self.m["is_stale"]())
+        self.assertFalse(self.m["is_stale"](self.m["feeds"][0]))
         CLOCK["now"] += 12 * 60                            # newest reading now 17 min old
-        self.assertTrue(self.m["is_stale"]())
-        self.assertTrue(self.m["read_state"]()["stale"])
+        self.assertTrue(self.m["is_stale"](self.m["feeds"][0]))
+        self.assertGreater(self.m["read_state"]()["p"][0][4], 16)   # the page greys it
 
     def test_old_reading_turns_grey_without_a_clock(self):
         CLOCK["now"] = 5                                   # firmware clock not set yet
         self.login()
         requests.handler = dexcom_ok([120])
         self.m["fetch"]()
-        self.assertFalse(self.m["is_stale"]())
+        self.assertFalse(self.m["is_stale"](self.m["feeds"][0]))
         requests.handler = None                            # Dexcom unreachable from here on
         CLOCK["ticks"] += 17 * MINUTE                      # the mug's own timer still runs
         self.m["fetch"]()
-        self.assertTrue(self.m["is_stale"]())
-        self.assertEqual(self.m["read_state"]()["ageMin"], 17)
+        self.assertTrue(self.m["is_stale"](self.m["feeds"][0]))
+        self.assertEqual(self.m["read_state"]()["p"][0][4], 17)
 
     def test_grey_face_and_number_when_stale(self):
         graph = self.m["graph"]
@@ -249,7 +250,7 @@ class MugTest(unittest.TestCase):
         self.assertIsNone(self.m["progress"]())                        # nothing scheduled yet
         requests.handler = dexcom_ok([120], newest_age_min=1)
         self.m["fetch"]()
-        wait = self.m["next_fetch"] - CLOCK["ticks"]
+        wait = self.m["feeds"][0].next_fetch - CLOCK["ticks"]
         self.assertEqual(self.m["progress"](), 0.0)
         CLOCK["ticks"] += wait // 2
         self.assertAlmostEqual(self.m["progress"](), 0.5, places=2)
@@ -272,10 +273,10 @@ class MugTest(unittest.TestCase):
         self.frames(readings, 20)
         readings = readings[1:] + [(NOW + 5 * MINUTE, 160)]
         self.frames(readings, 1)
-        newest = [micropyxel.frame[y * 32 + 31] for y in range(16)]
+        newest = [micropyxel.frame[y * 32 + 29] for y in range(16)]
         self.assertLess(16 - newest.count(graph.BG), 4)          # just started: a short bar
         self.frames(readings, graph.SLIDE_F)
-        newest = [micropyxel.frame[y * 32 + 31] for y in range(16)]
+        newest = [micropyxel.frame[y * 32 + 29] for y in range(16)]
         self.assertGreaterEqual(16 - newest.count(graph.BG), 7)  # grown to its value
 
     def test_wink_only_when_a_value_comes_back_into_range(self):
@@ -338,7 +339,7 @@ class MugTest(unittest.TestCase):
                 if graph.view() == "graph":
                     self.assertIn(graph.PINK, micropyxel.frame)
         self.assertLessEqual(min(seen), 1)                        # from the left edge
-        self.assertGreaterEqual(max(seen), 29)                    # across the whole graph
+        self.assertGreaterEqual(max(seen), graph.DATA_W - 2)      # across the whole graph
         self.assertIsNone(graph.critter._x)
         self.assertGreaterEqual(graph.critter._at - graph._frame, graph.critter.WALK_EVERY[0])
 
@@ -593,6 +594,267 @@ class MugTest(unittest.TestCase):
         self.assertTrue(self.m["graph"]._night_clock)
         with self.assertRaises(ValueError):
             self.send({"nightClock": "yes"})
+
+    # ------------------------------------------------------------ Nightscout, LibreLinkUp, backup
+    def ns_ok(self, values, step_min=5, newest_age_min=1, status=200):
+        """A Nightscout stand-in answering sgv.txt newest first."""
+        newest = NOW - newest_age_min * MINUTE
+
+        def handler(url, body):
+            if "/api/v1/entries/sgv.txt" not in url:
+                return 404, "not found"
+            lines = ['"2026-12-02T10:00:00.000Z"\t%d\t%d\t"Flat"\t"xDrip-LibreReceiver"'
+                     % (newest - i * step_min * MINUTE, v) for i, v in enumerate(reversed(values))]
+            return status, "\n".join(lines) + "\n"
+        return handler
+
+    def ns_login(self, **extra):
+        person = {"src": "ns", "url": "https://cgm.example.net/", "token": ""}
+        person.update(extra)
+        return self.send({"people": [person], "unit": "mmol", "low": 70, "high": 180})
+
+    def test_nightscout_reads_the_text_list(self):
+        self.ns_login(token="readable-0123456789abcdef")
+        requests.handler = self.ns_ok([110, 120, 130])
+        self.m["fetch"]()
+        url = requests.calls[-1][0]
+        self.assertTrue(url.startswith("https://cgm.example.net/api/v1/entries/sgv.txt?count=400"))
+        self.assertIn("find%5Bdate%5D%5B%24gte%5D=", url)
+        self.assertIn("&token=readable-0123456789abcdef", url)
+        feed = self.m["feeds"][0]
+        self.assertEqual([v for _, v in feed.readings], [110, 120, 130])
+        state = self.m["read_state"]()
+        self.assertEqual(state["p"][0][:4], ["n", "cgm.example.net", "ok", 130])
+        self.assertNotIn("0123456789abcdef", json.dumps(state))
+
+    def test_nightscout_api_secret_goes_as_sha1(self):
+        import hashlib
+        self.ns_login(token="my-long-api-secret")
+        requests.handler = self.ns_ok([120])
+        self.m["fetch"]()
+        self.assertNotIn("token=", requests.calls[-1][0])
+        self.assertEqual(requests.headers_seen[-1]["api-secret"],
+                         hashlib.sha1(b"my-long-api-secret").hexdigest())
+
+    def test_nightscout_one_minute_data_is_thinned_to_five(self):
+        self.ns_login()
+        requests.handler = self.ns_ok(list(range(100, 460)), step_min=1)   # 6 h of 1-minute values
+        self.m["fetch"]()
+        got = self.m["feeds"][0].readings
+        self.assertTrue(70 <= len(got) <= 73, len(got))
+        self.assertEqual(got[-1][1], 459)                         # the newest is kept
+        gaps = {got[i + 1][0] - got[i][0] for i in range(len(got) - 1)}
+        self.assertEqual(gaps, {5 * MINUTE})
+
+    def test_nightscout_rejected_token_stops_asking(self):
+        self.ns_login(token="readable-0123456789abcdef")
+        requests.handler = self.ns_ok([120], status=401)
+        self.m["fetch"]()
+        self.assertEqual(self.m["read_state"]()["p"][0][2], "auth")
+        self.assertIsNone(self.m["due"]())
+
+    def test_nightscout_settings_are_checked_and_the_token_kept(self):
+        self.ns_login(token="readable-0123456789abcdef")
+        self.send({"people": [{"src": "ns", "url": "https://cgm.example.net"}]})   # same site
+        with open("settings.json") as f:
+            person = json.load(f)["people"][0]
+        self.assertEqual((person["url"], person["token"]), ("https://cgm.example.net", "readable-0123456789abcdef"))
+        self.send({"people": [{"src": "ns", "url": "https://other.example.net"}]})     # new site
+        with open("settings.json") as f:
+            self.assertEqual(json.load(f)["people"][0]["token"], "")
+        for bad in ("cgm.example.net", "https://x.example.net/?token=1", "ftp://x.example.net"):
+            with self.subTest(url=bad):
+                with self.assertRaises(ValueError):
+                    self.send({"people": [{"src": "ns", "url": bad}]})
+
+    def llu(self, password_ok=True, people=1, status=0):
+        """A LibreLinkUp stand-in: the first login redirects to the EU region."""
+        user_id = "a1b2c3d4-user"
+        newest = NOW - 1 * MINUTE
+
+        def ts(ms):
+            secs = ms // 1000
+            day, rest = divmod(secs, 86400)
+            y, mo, d = self.m["clock"].civil_from_days(day)
+            h, mi, se = rest // 3600, rest // 60 % 60, rest % 60
+            return "%d/%d/%d %d:%02d:%02d %s" % (mo, d, y, (h % 12) or 12, mi, se, "PM" if h >= 12 else "AM")
+
+        def handler(url, body):
+            if url.endswith("/llu/auth/login"):
+                if url.startswith("https://api.libreview.io"):
+                    return 200, {"status": 0, "data": {"redirect": True, "region": "eu"}}
+                if not password_ok:
+                    return 200, {"status": 2, "error": {"message": "notAuthenticated"}}
+                if status:
+                    return 200, {"status": status, "data": {"step": {"type": "tou"}}}
+                return 200, {"status": 0, "data": {"user": {"id": user_id}, "authTicket": {"token": "tok", "expires": 0}}}
+            if url.endswith("/llu/connections"):
+                return 200, {"status": 0, "data": [{"patientId": "pat-%d" % i} for i in range(people)]}
+            if "/graph" in url:
+                graph = [{"FactoryTimestamp": ts(newest - (k * 15 + 15) * MINUTE), "ValueInMgPerDl": 100 + k}
+                         for k in range(12)][::-1]
+                return 200, {"status": 0, "data": {"graphData": graph, "connection": {"glucoseMeasurement":
+                             {"FactoryTimestamp": ts(newest), "ValueInMgPerDl": 140}}}}
+            return 404, {}
+        return handler, user_id
+
+    def libre_login(self, **extra):
+        person = {"src": "libre", "user": "follower@example.com", "pass": "libre-pass"}
+        person.update(extra)
+        return self.send({"people": [person], "unit": "mmol", "low": 70, "high": 180})
+
+    def test_librelinkup_follows_the_redirect_and_fills_the_history(self):
+        import hashlib
+        self.libre_login(idx=1)
+        requests.handler, user_id = self.llu(people=2)
+        self.m["fetch"]()
+        urls = [u for u, _ in requests.calls]
+        self.assertTrue(urls[1].startswith("https://api-eu.libreview.io/llu/auth/login"))
+        self.assertTrue(urls[-1].endswith("/llu/connections/pat-1/graph"))   # the second person
+        self.assertEqual(requests.headers_seen[-1]["account-id"], hashlib.sha256(user_id.encode()).hexdigest())
+        self.assertEqual(requests.headers_seen[-1]["Authorization"], "Bearer tok")
+        got = self.m["feeds"][0].readings
+        self.assertEqual(got[-1], (NOW - MINUTE, 140))
+        self.assertGreater(len(got), 30)                           # 15-minute history filled in
+        self.assertEqual(self.m["read_state"]()["p"][0][2:4], ["ok", 140])
+        self.assertNotIn("libre-pass", json.dumps(self.m["read_state"]()))
+
+    def test_librelinkup_wrong_password_and_new_terms_stop_asking(self):
+        for kwargs in ({"password_ok": False}, {"status": 4}, {"people": 0}):
+            with self.subTest(**kwargs):
+                self.libre_login()
+                requests.handler, _ = self.llu(**kwargs)
+                self.m["fetch"]()
+                self.assertEqual(self.m["read_state"]()["p"][0][2], "auth")
+                self.assertIsNone(self.m["due"]())
+
+    def test_backup_nightscout_when_the_main_source_fails(self):
+        self.send({"people": [{"src": "dexcom", "user": "tester@example.com", "pass": "s3cret-pass",
+                               "backup": {"url": "https://cgm.example.net", "token": ""}}],
+                   "unit": "mmol", "low": 70, "high": 180})
+        ns = self.ns_ok([115, 125])
+        requests.handler = lambda url, body: (500, "down") if "dexcom" in url else ns(url, body)
+        self.m["fetch"]()
+        feed = self.m["feeds"][0]
+        self.assertEqual((feed.status, feed.via_backup, feed.readings[-1][1]), ("ok", True, 125))
+        self.assertEqual(self.m["read_state"]()["p"][0][5], 2)      # backup in use
+        graph = self.m["graph"]
+        graph.draw(feed.readings, False, 70, 180, "mmol", 1.0, backup=True)
+        self.assertEqual(micropyxel.frame[15 * 32], graph.AMBER)   # an amber countdown bar
+        dex = dexcom_ok([150])
+        requests.handler = lambda url, body: dex(url, body) if "dexcom" in url else ns(url, body)
+        self.m["fetch"]()
+        self.assertEqual((feed.via_backup, feed.readings[-1][1]), (False, 150))   # back on Dexcom
+        requests.handler = lambda url, body: dexcom_wrong_password(url, body) if "dexcom" in url else ns(url, body)
+        self.m["fetch"]()
+        self.assertEqual((feed.status, feed.via_backup), ("auth", True))
+        self.assertEqual(self.m["due"](), None)                    # waits for the next reading ...
+        CLOCK["ticks"] += 10 * MINUTE
+        self.assertEqual(self.m["due"](), 0)                       # ... then asks the backup again
+        calls = len(requests.calls)
+        self.m["fetch"]()
+        self.assertTrue(all("dexcom" not in u for u, _ in requests.calls[calls:]))   # never Dexcom
+
+    def test_old_settings_file_is_read(self):
+        with open("settings.json", "w") as f:
+            json.dump({"username": "tester@example.com", "password": "s3cret-pass", "region": "us",
+                       "unit": "mgdl", "low": 70, "high": 180}, f)
+        value = self.m["load_settings"]()
+        self.assertEqual(value["people"], [{"src": "dexcom", "user": "tester@example.com",
+                                            "pass": "s3cret-pass", "region": "us"}])
+
+    # ------------------------------------------------------------ two people
+    def two(self, **extra):
+        values = {"people": [{"src": "dexcom", "user": "tester@example.com", "pass": "s3cret-pass", "name": "t"},
+                             {"src": "ns", "url": "https://cgm.example.net", "name": "N"}],
+                  "unit": "mmol", "low": 70, "high": 180}
+        values.update(extra)
+        return self.send(values)
+
+    def test_two_people_are_fetched_separately(self):
+        self.two()
+        dex, ns = dexcom_ok([150]), self.ns_ok([90, 95])
+        requests.handler = lambda url, body: dex(url, body) if "dexcom" in url else ns(url, body)
+        self.assertEqual(self.m["due"](), 0)
+        self.m["update"](None)
+        self.assertEqual(self.m["due"](), 1)
+        self.m["update"](None)
+        self.assertIsNone(self.m["due"]())
+        state = self.m["read_state"]()
+        self.assertEqual([p[3] for p in state["p"]], [150, 95])
+        self.assertEqual([p[6] for p in state["p"]], ["T", "N"])
+
+    def test_state_stays_small_enough_with_two_people(self):
+        self.send({"people": [
+            {"src": "libre", "user": "a.rather.long.name@example-mail.com", "pass": "x", "idx": 9, "name": "B",
+             "backup": {"url": "https://a-very-long-nightscout-name.herokuapp.com", "token": "readable-0123456789abcdef"}},
+            {"src": "dexcom", "user": "another.long.name@example-mail.com", "pass": "y", "name": "W",
+             "backup": {"url": "https://another-long-nightscout-name.example.org", "token": "z"}}],
+            "unit": "mgdl", "low": 199, "high": 400, "seeThrough": 100, "night": False,
+            "nightStart": 1439, "nightEnd": 1439, "nightBright": 100})
+        for feed in self.m["feeds"]:
+            feed.status, feed.via_backup = "error", True
+            feed.readings = [(NOW - 9999 * MINUTE, 399)]
+        state = json.dumps(self.m["read_state"]())
+        self.assertLessEqual(len(state), self.m["STATE_MAX"], state)
+
+    def test_the_display_takes_turns_and_stays_on_the_one_who_is_low(self):
+        self.two()
+        graph = self.m["graph"]
+        f0, f1 = self.m["feeds"]
+        f0.readings, f1.readings = self.series(120), self.series(130)
+        shown = []
+        for _ in range(7 * (graph.GRAPH_F + graph.VIEW_F)):
+            self.m["draw"](None)
+            if not shown or shown[-1] != self.m["shown"]:
+                shown.append(self.m["shown"])
+        self.assertEqual(shown, [0, 1, 0, 1])                       # a full round of views each
+        while graph.view() != "graph":
+            self.m["draw"](None)
+        self.assertEqual(micropyxel.texts[-1][2], "N" if self.m["shown"] else "T")   # the letter
+        f1.readings = self.series(60)                               # the second one goes low
+        for _ in range(3 * 2 * (graph.GRAPH_F + graph.VIEW_F)):
+            self.m["draw"](None)
+            self.assertEqual(self.m["shown"], 1)
+
+    def test_a_switch_does_not_wink(self):
+        graph = self.m["graph"]
+        high, ok = self.series(200), self.series(120)
+        for _ in range(5):
+            graph.draw(high, False, 70, 180, "mmol", who=(0, "A"))
+        graph.draw(ok, False, 70, 180, "mmol", who=(1, "B"))
+        for _ in range(5):
+            graph.draw(ok, False, 70, 180, "mmol", who=(1, "B"))
+        graph.draw(high, False, 70, 180, "mmol", who=(0, "A"))
+        self.assertFalse(graph._frame < graph._wink_until)
+
+    def test_night_clock_shows_both_values(self):
+        graph = self.m["graph"]
+        when = self.at(2026, 12, 2, 2 * 60 + 14)
+        graph.draw(self.series(120), False, 70, 180, "mmol", None, 1.0, when, who=(1, "B"),
+                   other=(self.series(60), False))
+        bottom = micropyxel.frame[11 * 32:]
+        self.assertIn(graph.RED, bottom)                            # the first person, low, on the left
+        self.assertIn(4, bottom)                                    # the second, in range
+        reds = [i % 32 for i, c in enumerate(bottom) if c == graph.RED]
+        greens = [i % 32 for i, c in enumerate(bottom) if c == 4]
+        self.assertLess(max(reds), min(greens))
+
+    # ------------------------------------------------------------ forecast
+    def test_forecast_continues_the_slope(self):
+        graph = self.m["graph"]
+        rising = [(NOW - (71 - i) * 5 * MINUTE, 100 + max(0, i - 66) * 10) for i in range(72)]  # +2/min
+        self.assertEqual([round(v) for v in graph.forecast.predict(rising)], [170, 190])
+        self.frames(rising, graph.SLIDE_F + 2)
+        for x, v in ((30, 170), (31, 190)):
+            column = [micropyxel.frame[y * 32 + x] for y in range(16)]
+            self.assertEqual(column.index(graph.LIGHT), graph._row(v))    # its top, light grey
+            self.assertEqual(set(column[graph._row(v) + 1:]), {graph.GHOST})   # a faint ghost bar
+            self.assertFalse({2, 4, 6} & set(column))                # never a zone's colour
+        self.frames(rising, 1, stale=True)
+        self.assertEqual({micropyxel.frame[y * 32 + 31] for y in range(16)}, {graph.BG})
+        gap = rising[:-3] + [(NOW + 30 * MINUTE, 200)]                # an old gap: no forecast
+        self.assertIsNone(graph.forecast.predict(gap))
 
 if __name__ == "__main__":
     unittest.main()

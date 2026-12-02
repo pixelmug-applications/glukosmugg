@@ -3,6 +3,7 @@
 import json as _json
 
 calls = []
+headers_seen = []
 handler = None
 
 
@@ -15,9 +16,14 @@ class Response:
         pass
 
 
+def get(url, headers=None, timeout=None):
+    return post(url, None, None, headers, timeout)
+
+
 def post(url, json=None, data=None, headers=None, timeout=None):
     body = json if json is not None else data
     calls.append((url, body))
+    headers_seen.append(dict(headers or {}))
     if handler is None:
         raise OSError("no network in tests")
     status, text = handler(url, body)
