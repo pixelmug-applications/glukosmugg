@@ -342,6 +342,17 @@ class MugTest(unittest.TestCase):
         self.assertIsNone(graph._walk_x)
         self.assertGreaterEqual(graph._walk_at - graph._frame, graph.WALK_EVERY[0])
 
+    def test_critter_walks_in_front_of_the_face_on_a_high_curve(self):
+        graph = self.m["graph"]
+        readings = [(NOW - (71 - i) * 5 * MINUTE, 250) for i in range(72)]   # tops in row 0
+        self.frames(readings, 20 * graph.FPS)
+        shown = 0
+        for _ in range(300):
+            self.frames(readings, 1)
+            if graph._walk_x is not None and graph.view() == "graph":
+                shown += micropyxel.frame.count(graph.PINK) >= 4
+        self.assertGreater(shown, 8 * graph.FPS)                  # in full view most of ~10 s
+
     def test_no_walk_at_night_or_when_stale(self):
         graph = self.m["graph"]
         for kwargs in ({"stale": True}, {"night": 1.0}):
