@@ -19,8 +19,9 @@ shade from dark to bright, and the newest top point breathes slowly. Every 30 s 
 way for 4 s to a large number with a trend arrow, or to the share of the graph's 6 hours spent
 low, in range and high. Nothing flashes or looks like an alarm: the mug has no alarms.
 
-A few times an hour a small pink critter walks along the top of the curve, slowly uphill and
-quickly downhill, and sometimes sits down for a rest. After two hours in range the face puts on
+Every 4–8 minutes a small pink critter walks along the top of the curve, slowly uphill and
+quickly downhill, and sometimes sits down for a rest; it takes about ten seconds and walks in
+front of the face and number. The first walk comes 20 seconds after the app starts. After two hours in range the face puts on
 sunglasses for half a minute. **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the
 hours and the brightness are settings, 0 % turns the display dark) dims the display, slows the
 face down and lets it yawn; in the morning it wakes with a yawn and a few rays of sun. The

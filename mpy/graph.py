@@ -14,8 +14,9 @@
 #   - the newest top point breathes slowly
 #   - every 30 s the graph gives way for 4 s to a large number with a trend arrow, and next
 #     time to the share of the graph's 6 hours that was in range
-#   - a few times an hour a small pink critter walks along the top of the curve: slowly uphill,
-#     quickly downhill, and now and then it sits down for a rest on a flat stretch
+#   - every few minutes a small pink critter walks along the top of the curve: slowly uphill,
+#     quickly downhill, and now and then it sits down for a rest on a flat stretch; it walks in
+#     front of the face and number, so a high curve does not hide it
 #   - after two hours in range the face puts on sunglasses for half a minute
 #   - at night (night mode, by default 22-07 local time at 40 %) the display dims, the face moves slower and yawns, and
 #     in the morning it wakes with a big yawn and a few rays of sun
@@ -111,7 +112,8 @@ BREATH_F = 30           # the newest top point breathes once every 3 s
 WINK_F = 20             # wink and sparkle for 2 s
 SHADES_F = 30 * FPS     # sunglasses for 30 s ...
 SHADES_MIN = 120        # ... after this many minutes in range
-WALK_EVERY = (600 * FPS, 1200 * FPS)   # the critter walks every 10-20 min
+WALK_EVERY = (240 * FPS, 480 * FPS)    # the critter walks every 4-8 min
+WALK_SPEED = 0.3                        # columns per frame on the flat: about 10 s across
 YAWN_F = 15             # a yawn lasts 1.5 s
 WAKE_F = 30             # the morning wake-up lasts 3 s
 NIGHT_BRIGHT = 40       # brightness at night, percent (a setting)
@@ -488,11 +490,11 @@ def _now(readings, stale, low, high, unit):
 
 
 def _walk(cols, stale):
-    """Move and draw the critter along the tops of the bars, behind the face and number."""
+    """Move the critter along the tops of the bars; returns where to draw it, or None."""
     global _walk_x, _walk_at, _sit_until, _sat
     if _walk_x is None:
         if _frame < _walk_at or stale or _night > 0 or _frame < _slide_at + SLIDE_F:
-            return
+            return None
         _walk_x, _sat = 0.0, False
     n = len(cols)
     c = int(_walk_x)
@@ -502,7 +504,7 @@ def _walk(cols, stale):
             _walk_at = _frame + WALK_EVERY[0] + _rand(WALK_EVERY[1] - WALK_EVERY[0])
         else:
             _walk_x += 1
-        return
+        return None
     row = _row(cols[c])
     nxt = _row(cols[c + 1]) if c + 1 < n and cols[c + 1] is not None else row
     prv = _row(cols[c - 1]) if c > 0 and cols[c - 1] is not None else row
@@ -512,16 +514,16 @@ def _walk(cols, stale):
             _sit_until, _sat, sitting = _frame + 20, True, True
         else:
             dy = nxt - row                              # rows grow downward: > 0 is downhill
-            speed = 0.5 / (1 - dy) if dy < 0 else 0.5 * (1 + min(dy, 2) / 2)
+            speed = WALK_SPEED / (1 - dy) if dy < 0 else WALK_SPEED * (1 + min(dy, 2) / 2)
             _walk_x += speed
     sprite = CRITTER["sit"] if sitting else CRITTER["a" if (_frame // 2) % 2 else "b"]
-    _glyph(GRAPH_X + c - 1, row - 3, sprite, PINK)
+    return GRAPH_X + c - 1, max(0, row - 3), sprite      # at the top edge on a very high curve
 
 
 def _draw_graph(readings, stale, low, high, unit):
     cols = _shown()
     _bars(cols, stale, low, high)
-    _walk(cols, stale)
+    critter = _walk(cols, stale)
     txt, col, face_col, mood, direction = _now(readings, stale, low, high, unit)
     eyes, glance = _eyes_state(stale)
     if eyes == "wink":
@@ -546,6 +548,8 @@ def _draw_graph(readings, stale, low, high, unit):
             sy = _rand(8)
             if pyxel.pget(sx, sy) in (BG,) or pyxel.pget(sx, sy) >= SHADE:
                 pyxel.pset(sx, sy, WHITE if _rand(2) else AMBER)
+    if critter:
+        _glyph(critter[0], critter[1], critter[2], PINK)   # in front, so it climbs over the face
 
 
 def _draw_big(readings, stale, low, high, unit):
