@@ -19,6 +19,8 @@
 #     face and number: it jumps up steep steps, sleds down steep slopes, rests, waves to the
 #     face, and on the day after a good day meets a friend (critter.py)
 #   - after two hours in range the face puts on brown sunglasses for half a minute
+#   - a tap on the mug shows the large number at once; tipping it to drink pours the top of the
+#     curve out as sand while the face gapes (motion.py)
 #   - at night (night mode, by default 22-07 local time at 40 %) the display dims, the face moves slower and yawns, and
 #     in the morning it wakes with a big yawn and a few rays of sun; with the night clock on
 #     (a setting) the night shows a dimmed clock with the glucose value under it instead
@@ -211,6 +213,7 @@ _night = 0.0
 _wake_at = -WAKE_F
 _who = None             # (index, letter) of the person shown, with two people
 _weather = None         # an object with draw(frame) while there is fresh weather, else None
+_motion = None          # a motion.Motion while the mug has a motion sensor
 _slots = {}             # person index -> (_newest, _zone_prev, _hum) while the other is shown
 _seed = 12345
 
@@ -240,6 +243,11 @@ def set_night_clock(on):
     """At night, a dimmed clock with the glucose value under it replaces the graph."""
     global _night_clock
     _night_clock = bool(on)
+
+
+def set_motion(m):
+    global _motion
+    _motion = m
 
 
 def set_weather(w):
@@ -304,6 +312,7 @@ MOUTHS = {
     "smile": ("1...1", ".111."),
     "flat": (".....", "11111"),
     "frown": (".111.", "1...1"),
+    "oh": (".111.", ".111."),
 }
 FACE_W = 5
 
@@ -502,15 +511,29 @@ def _switch(who):
     _who = who
 
 
+def _shows():
+    return ("big", "weather", "tir") if _weather is not None else ("big", "tir")
+
+
 def view():
     """graph | big | weather | tir, cycling: graph 30 s, then the large number for 4 s, graph 30 s,
     the weather for 4 s (when there is weather), graph 30 s, the time in range for 4 s."""
     round_ = GRAPH_F + VIEW_F
-    shows = ("big", "weather", "tir") if _weather is not None else ("big", "tir")
+    shows = _shows()
     pos = (_frame - _view_at) % (len(shows) * round_)
     if pos % round_ < GRAPH_F:
         return "graph"
     return shows[pos // round_]
+
+
+def skip():
+    """A tap: from the graph show the large number now, from a short view the next one; the
+    cycle then goes on from there."""
+    global _view_at
+    shows = _shows()
+    v = view()
+    k = 0 if v == "graph" else (shows.index(v) + 1) % len(shows)
+    _view_at = _frame - k * (GRAPH_F + VIEW_F) - GRAPH_F
 
 
 def _breathe(z, stale):
@@ -559,19 +582,26 @@ def _now(readings, stale, low, high, unit):
 def _draw_graph(readings, stale, low, high, unit, when):
     cols = _shown()
     _bars(cols, stale, low, high)
-    if _frame >= _slide_at + SLIDE_F:
-        forecast.draw(readings, stale, low, high)
-    tops = [None if v is None else _row(v) for v in cols]
-    if extras.snowing(when):
-        extras.snow(_frame, tops, GRAPH_X)
+    sand = _motion is not None and _motion.pouring()
     txt, col, face_col, mood, direction = _now(readings, stale, low, high, unit)
     width = FACE_W + 2 + _text_width(txt)
     x = GRAPH_X + (W - GRAPH_X - width) // 2
-    quiet = stale or _night > 0 or _frame < _slide_at + SLIDE_F
-    walk, greet = critter.step(_frame, tops, x - GRAPH_X, quiet, _friend)
+    if sand:
+        _motion.pour(cols)
+        walk, greet = (), False
+    else:
+        if _frame >= _slide_at + SLIDE_F:
+            forecast.draw(readings, stale, low, high)
+        tops = [None if v is None else _row(v) for v in cols]
+        if extras.snowing(when):
+            extras.snow(_frame, tops, GRAPH_X)
+        quiet = stale or _night > 0 or _frame < _slide_at + SLIDE_F
+        walk, greet = critter.step(_frame, tops, x - GRAPH_X, quiet, _friend)
     eyes, glance = _eyes_state(stale, greet)
     if eyes in ("wink", "greet"):
         mood = "smile"
+    if sand and not stale:
+        mood, eyes, glance = "oh", "open", 0           # gapes at the sand
     _veil(x - 1, 0, width + 2, 7)   # the graph shows through, dimmed, behind face and number
     extras.dress(x, when)
     _face(x, mood, direction, face_col, eyes, glance)
@@ -617,9 +647,12 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
     set_night(night)
     _switch(who)
     _track(readings, stale, low, high)
+    _moved()
     pyxel.cls(BG)
     countdown(progress, AMBER if backup else LIGHT)
     v = view() if readings else "graph"
+    if _motion is not None and _motion.pouring():
+        v = "graph"                                     # the sand pours out of the graph
     if _night_clock and when is not None and _night >= 0.5:
         pair = [(readings, stale)]
         if other is not None and who is not None:
@@ -638,6 +671,18 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
         _draw_graph(readings, stale, low, high, unit, when)
     if extras.new_year(when):
         extras.fireworks(_frame)
+
+
+def _moved():
+    """Taps and the end of the sand, from the motion sensor."""
+    global _from, _slide_at, _view_at
+    if _motion is None:
+        return
+    _motion.poll(_frame)
+    if _motion.over():
+        _from, _slide_at, _view_at = None, _frame, _frame   # the bars grow back from the bottom
+    for _ in range(_motion.take_taps()):
+        skip()
 
 
 def message(text, col=AMBER):

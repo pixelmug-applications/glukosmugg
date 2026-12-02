@@ -347,6 +347,13 @@ def main():
     ble.command("forget", forget)
     pyxel.init(start_audio=False)
     graph.setup()
+    try:
+        import gc
+        gc.collect()                          # room to compile motion.py
+        import motion
+        graph.set_motion(motion.Motion())     # taps and sand; nothing without a motion sensor
+    except Exception as e:
+        print("motion error:", repr(e)[:40])
     use_settings(load_settings())   # after setup: it applies the saved see-through level
     try:
         ble.start()

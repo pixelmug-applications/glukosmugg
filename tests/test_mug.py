@@ -265,6 +265,75 @@ class MugTest(unittest.TestCase):
         self.assertNotIn(graph.EYE, top)
         self.assertNotIn(graph.SKIN, top)
 
+    # ------------------------------------------------------------ taps and sand
+    def motion(self):
+        import g_sensor
+        import motion
+        graph = self.m["graph"]
+        g_sensor.accel[:] = [0.0, 0.0, 1.0]
+        g_sensor.events, g_sensor.status = 0, g_sensor.STATUS_OK
+        graph.reset()
+        m = motion.Motion()
+        graph.set_motion(m)
+        self.addCleanup(graph.set_motion, None)
+        return graph, m, g_sensor
+
+    def test_a_tap_shows_the_large_number_and_the_next_view(self):
+        graph, m, gs = self.motion()
+        readings = self.series(120)
+        self.frames(readings, 20)
+        self.assertEqual(graph.view(), "graph")
+        gs.events = gs.EVENT_TAP
+        self.frames(readings, 1)
+        self.assertEqual(graph.view(), "big")
+        gs.events = gs.EVENT_TAP                                 # too soon after the first: one tap
+        self.frames(readings, 1)
+        self.assertEqual(graph.view(), "big")
+        self.frames(readings, 5)
+        gs.events = gs.EVENT_TAP
+        self.frames(readings, 1)
+        self.assertEqual(graph.view(), "tir")
+        self.frames(readings, graph.VIEW_F)
+        self.assertEqual(graph.view(), "graph")                  # and the cycle goes on from there
+
+    def test_tipping_the_mug_pours_sand_and_the_bars_grow_back(self):
+        graph, m, gs = self.motion()
+        readings = self.series(120)
+        self.frames(readings, 20)
+        before = list(micropyxel.frame)
+        gs.events = gs.EVENT_TAP
+        self.frames(readings, 1)
+        self.assertEqual(graph.view(), "big")
+        gs.accel[:] = [0.7, 0.0, 0.5]                            # tipped to drink
+        self.frames(readings, 1)
+        self.assertTrue(m.pouring())
+        self.assertGreater(m.dust.alive_count(), 50)
+        for _ in range(6):
+            self.frames(readings, 1)
+        self.assertNotEqual(micropyxel.frame, before)
+        mouth = [micropyxel.frame[y * 32 + x] for y in (4, 5) for x in range(32)]
+        self.assertGreaterEqual(mouth.count(graph.SKIN), 6)      # the gaping mouth
+        gs.accel[:] = [0.0, 0.0, 1.0]
+        gs.events = gs.EVENT_TAP                                 # setting it down: not a tap
+        self.frames(readings, 14)                                # SETTLE_F is 15 frames
+        self.assertTrue(m.pouring())                             # not upright long enough yet
+        self.frames(readings, 1)
+        self.assertFalse(m.pouring())
+        self.assertEqual(m.dust.alive_count(), 0)
+        self.assertEqual(graph._slide_at, graph._frame)          # the bars grow back
+        self.assertEqual(graph.view(), "graph")
+        self.assertEqual(m.take_taps(), 0)
+
+    def test_no_motion_sensor_changes_nothing(self):
+        graph, m, gs = self.motion()
+        gs.status = gs.STATUS_INIT_RUNNING
+        gs.accel[:] = [0.7, 0.0, 0.5]
+        gs.events = gs.EVENT_TAP
+        self.frames(self.series(120), 5)
+        self.assertFalse(m.pouring())
+        self.assertEqual(graph.view(), "graph")
+        gs.status = gs.STATUS_OK
+
     # ------------------------------------------------------------ countdown bar
     def column0(self):
         return [micropyxel.frame[y * 32] for y in range(16)]

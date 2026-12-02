@@ -49,7 +49,14 @@ the mug counts the days itself, so after a restart that takes a full day again. 
 in range the face now and then hums a few rising notes, and after two hours it puts on
 brown sunglasses for half a minute. In December a little snow falls now and then and settles on the
 bars; on Christmas Eve the face wears a red hat, on Midsummer Eve a crown of flowers, and the
-first 20 minutes of the new year have fireworks (night mode steps aside for them). **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the
+first 20 minutes of the new year have fireworks (night mode steps aside for them).
+
+**Taps and sand** (the mug's motion sensor): a tap on the mug, or on the table beside it, shows
+the large number at once, and another tap while a short view is on shows the next one (weather,
+time in range). Tip the mug to drink and the top of the curve turns into sand: it jumps up and
+pours toward the low side while the face gapes, with the number still in front. When the mug has
+stood upright for 1.5 seconds the sand goes and the bars grow back. Setting the mug down after a
+drink does not count as a tap. **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the
 hours and the brightness are settings, 0 % turns the display dark) dims the display, slows the
 face down and lets it yawn; in the morning it wakes with a yawn and a few rays of sun. With
 **Clock at night** on (the default) the night shows a dimmed clock with the glucose value under
@@ -184,6 +191,7 @@ mpy/nightscout.py             Nightscout client (reads the text list line by lin
 mpy/graph.py                  32×16 graph, face, number and animations
 mpy/forecast.py               the ghost-bar forecast in the two rightmost columns
 mpy/weather.py                Open-Meteo weather and its animated view
+mpy/motion.py                 taps and pouring sand (g_sensor, pixel_dust)
 mpy/clock.py                  local time and summer time for night mode and the calendar
 mpy/critter.py                the critter's walk, jumps, sled, wave and friend
 mpy/extras.py                 snow, hat, flowers, fireworks and the humming notes
