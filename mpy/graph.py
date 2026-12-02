@@ -12,14 +12,15 @@
 #   - a new value slides the curve into place and the newest bar grows up from the bottom
 #   - bars shade from dark at the bottom to brighter under the top point
 #   - the newest top point breathes slowly
-#   - every 30 s the graph gives way for 4 s to a large number with a trend arrow, and next
-#     time to the share of the graph's 6 hours that was in range
+#   - every 30 s the graph gives way for 4 s to a large number with a trend arrow and the time
+#     of day under it, and next time to the share of the graph's 6 hours that was in range
 #   - every few minutes a small pink critter walks along the top of the curve, in front of the
 #     face and number: it jumps up steep steps, sleds down steep slopes, rests, waves to the
 #     face, and on the day after a good day meets a friend (critter.py)
 #   - after two hours in range the face puts on sunglasses for half a minute
 #   - at night (night mode, by default 22-07 local time at 40 %) the display dims, the face moves slower and yawns, and
-#     in the morning it wakes with a big yawn and a few rays of sun
+#     in the morning it wakes with a big yawn and a few rays of sun; with the night clock on
+#     (a setting) the night shows a dimmed clock with the glucose value under it instead
 #   - after an hour in range it hums now and then; snow in December, a hat on Christmas Eve,
 #     flowers on Midsummer Eve and fireworks at New Year (extras.py)
 # None of it is an alarm: the mug has no alarms, and nothing flashes for a low value.
@@ -30,6 +31,7 @@ import micropyxel as pyxel
 
 import critter
 import extras
+import views
 
 W, H = 32, 16
 MGDL_PER_MMOL = 18.0182
@@ -85,6 +87,7 @@ FONT = {
     ".": ("0", "0", "0", "0", "1"),
     "-": ("000", "000", "111", "000", "000"),
     "%": ("101", "001", "010", "100", "101"),
+    ":": ("0", "1", "0", "1", "0"),
 }
 
 ARROWS = {   # 5 x 7, for the large-number view
@@ -180,6 +183,7 @@ _wink_until = 0
 _shades_at = -SHADES_F  # frame the sunglasses went on
 _hum = False            # in range for HUM_MIN at the newest value
 _friend = False         # the critter's friend comes along (the day after a good day)
+_night_clock = True     # at night show a clock instead of the graph (a setting)
 _yawn_at = 0
 _night = 0.0
 _wake_at = -WAKE_F
@@ -204,6 +208,12 @@ def reset():
     _yawn_at, _night, _wake_at = 0, 0.0, -WAKE_F
     critter.reset()
     extras.reset()
+
+
+def set_night_clock(on):
+    """At night, a dimmed clock with the glucose value under it replaces the graph."""
+    global _night_clock
+    _night_clock = bool(on)
 
 
 def set_friend(on):
@@ -538,32 +548,6 @@ def _draw_graph(readings, stale, low, high, unit, when):
         _glyph(GRAPH_X + cx, cy, glyph, KINDS[kind])
 
 
-def _draw_big(readings, stale, low, high, unit):
-    txt, col, face_col, _, direction = _now(readings, stale, low, high, unit)
-    arrow = None if stale or not readings else ARROWS[direction]
-    width = _text_width(txt, 2) + (7 if arrow else 0)
-    x = GRAPH_X + (W - GRAPH_X - width) // 2
-    _text(x, 1, txt, col, 2, 3)
-    if arrow:
-        _glyph(x + width - 5, 5, arrow, face_col)
-
-
-def _draw_tir(readings, low, high):
-    vals = [v for _, v in readings]
-    n = len(vals)
-    lo = len([v for v in vals if v < low])
-    hi = len([v for v in vals if v > high])
-    pct = int(round(100.0 * (n - lo - hi) / n))
-    txt = "%d%%" % pct
-    _text(GRAPH_X + (W - GRAPH_X - _text_width(txt, 2)) // 2, 1, txt, WHITE, 2, 2)
-    span = W - GRAPH_X
-    lo_px = int(round(span * lo / n))
-    hi_px = int(round(span * hi / n))
-    for i in range(span):
-        c = RED if i < lo_px else (6 if i >= span - hi_px else 4)
-        pyxel.line(GRAPH_X + i, 13, GRAPH_X + i, H - 1, c)
-
-
 def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None):
     """readings: [(epoch_ms, mg_dl)] oldest first. stale: the newest reading is older than
     STALE_MIN minutes, or its age is unknown; the face, number and newest bar then turn grey.
@@ -582,10 +566,12 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None):
     pyxel.cls(BG)
     countdown(progress)
     v = view() if readings else "graph"
-    if v == "big":
-        _draw_big(readings, stale, low, high, unit)
+    if _night_clock and when is not None and _night >= 0.5:
+        views.night_clock(readings, stale, low, high, unit, when)
+    elif v == "big":
+        views.big(readings, stale, low, high, unit, when)
     elif v == "tir":
-        _draw_tir(readings, low, high)
+        views.tir(readings, low, high)
     else:
         _draw_graph(readings, stale, low, high, unit, when)
     if extras.new_year(when):

@@ -54,8 +54,8 @@ const TEXT = {
     seeThrough: 'See-through behind the number',
     seeHint: 'How much of the graph shows behind the face and number: 0 % is a black panel, 100 % no panel.',
     night: 'Night mode', nightOn: 'On', nightOff: 'Off', nightFrom: 'Night from', nightTo: 'Until',
-    nightBright: 'Brightness at night', nightDark: '0 % (dark)',
-    nightHint: 'At night the mug dims its display to this brightness, and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.',
+    nightBright: 'Brightness at night', nightDark: '0 % (dark)', nightClock: 'Clock at night',
+    nightHint: 'At night the mug dims its display to this brightness. With the clock on it shows the time with the glucose value under it; with it off, the graph stays and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.',
   },
   sv: {
     eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
@@ -100,8 +100,8 @@ const TEXT = {
     seeThrough: 'Genomskinlighet bakom siffran',
     seeHint: 'Hur mycket av kurvan som syns bakom ansiktet och siffran: 0 % är en svart platta, 100 % ingen platta.',
     night: 'Nattläge', nightOn: 'På', nightOff: 'Av', nightFrom: 'Natt från', nightTo: 'Till',
-    nightBright: 'Ljusstyrka på natten', nightDark: '0 % (mörk)',
-    nightHint: 'På natten dämpar muggen displayen till den här ljusstyrkan, och ansiktet rör sig långsammare och gäspar ibland. Den använder telefonens tidszon, som skickas när du sparar.',
+    nightBright: 'Ljusstyrka på natten', nightDark: '0 % (mörk)', nightClock: 'Klocka på natten',
+    nightHint: 'På natten dämpar muggen displayen till den här ljusstyrkan. Med klockan på visar den tiden med glukosvärdet under; med den av står grafen kvar och ansiktet rör sig långsammare och gäspar ibland. Den använder telefonens tidszon, som skickas när du sparar.',
   },
   zh: {
     eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
@@ -146,8 +146,8 @@ const TEXT = {
     seeThrough: '数字背景透明度',
     seeHint: '表情和数字后面显示多少曲线：0% 为黑色背景，100% 为无背景。',
     night: '夜间模式', nightOn: '开启', nightOff: '关闭', nightFrom: '夜间开始', nightTo: '结束',
-    nightBright: '夜间亮度', nightDark: '0%（熄屏）',
-    nightHint: '夜间杯子会把屏幕调到此亮度，表情动作变慢并偶尔打哈欠。使用本手机的时区，保存时发送。',
+    nightBright: '夜间亮度', nightDark: '0%（熄屏）', nightClock: '夜间时钟',
+    nightHint: '夜间杯子会把屏幕调到此亮度。开启时钟时显示时间，下方是血糖值；关闭时保留曲线，表情动作变慢并偶尔打哈欠。使用本手机的时区，保存时发送。',
   },
 };
 // Bubble tells the page its UI language through the JeeWeb bridge; fall back to the phone's.
@@ -232,11 +232,12 @@ function render(state) {
     form.elements.region.value = state.region || 'eu';
     setRange(state.low ?? 70, state.high ?? 180, state.unit || 'mmol');
     form.elements.seeThrough.value = String(Math.round((state.seeThrough ?? 40) / 10) * 10);
-    const [nightOn = true, nightStart = 22 * 60, nightEnd = 7 * 60, nightBright = 40] = Array.isArray(state.night) ? state.night : [];
-    form.elements.night.value = nightOn === false ? 'off' : 'on';
+    const [nightOn = true, nightStart = 22 * 60, nightEnd = 7 * 60, nightBright = 40, nightClock = true] = Array.isArray(state.night) ? state.night : [];
+    form.elements.night.value = nightOn ? 'on' : 'off';             // 1/0 (true/false before 1.6)
     form.elements.nightStart.value = hhmm(nightStart);
     form.elements.nightEnd.value = hhmm(nightEnd);
     form.elements.nightBright.value = String(Math.round(nightBright / 10) * 10);
+    form.elements.nightClock.value = nightClock ? 'on' : 'off';
     form.dataset.filled = '1';
   }
   if (typeof state.mgdl === 'number') {
@@ -424,9 +425,10 @@ form.onsubmit = async (event) => {
   const nightStart = minutes(data.get('nightStart'), 22 * 60);
   const nightEnd = minutes(data.get('nightEnd'), 7 * 60);
   const nightBright = Number(data.get('nightBright'));
+  const nightClock = data.get('nightClock') !== 'off';
   const settings = {
     region: String(data.get('region')), unit, low, high, seeThrough,
-    night, nightStart, nightEnd, nightBright, tz: timeZone(),
+    night, nightStart, nightEnd, nightBright, nightClock, tz: timeZone(),
   };
   if (username) settings.username = username;
   if (password) settings.password = password;

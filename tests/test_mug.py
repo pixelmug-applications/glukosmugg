@@ -431,7 +431,7 @@ class MugTest(unittest.TestCase):
         CLOCK["now"] = day0 + 23 * 3600                            # 00:00 CET
         self.assertEqual(self.m["night_level"](), 1.0)
         self.assertEqual(self.m["local_minutes"](), 0)
-        self.assertEqual(self.m["read_state"]()["night"], [True, 23 * 60 + 30, 6 * 60, 10])
+        self.assertEqual(self.m["read_state"]()["night"], [1, 23 * 60 + 30, 6 * 60, 10, 1])
         graph = self.m["graph"]
         graph.draw(self.series(120), False, 70, 180, "mmol", None, self.m["night_level"]())
         self.assertEqual(graph._bright, 10)                        # the chosen night brightness
@@ -549,6 +549,50 @@ class MugTest(unittest.TestCase):
         graph, extras = self.m["graph"], self.m["graph"].extras
         self.assertEqual((extras.RED, extras.GREEN, extras.WHITE, extras.AMBER, extras.BLUE, extras.PINK, extras.MINT),
                          (graph.RED, 4, graph.WHITE, graph.AMBER, graph.BLUE, graph.PINK, graph.MINT))
+
+    # ------------------------------------------------------------ clock
+    def test_time_under_the_large_number(self):
+        graph = self.m["graph"]
+        readings = self.series(120)
+        when = self.at(2026, 12, 2, 14 * 60 + 35)
+        self.assertEqual(graph.views.hhmm(when), "14:35")
+        graph.draw(readings, False, 70, 180, "mmol", None, 0.0, when)
+        graph._view_at = graph._frame - graph.GRAPH_F                # jump to the large number
+        graph.draw(readings, False, 70, 180, "mmol", None, 0.0, when)
+        self.assertEqual(graph.view(), "big")
+        lower = micropyxel.frame[11 * 32:]
+        self.assertIn(graph.GRAY, lower)                             # the time, small and grey
+        self.assertNotIn(graph.WHITE, lower)                         # the number stays above it
+        graph.draw(readings, False, 70, 180, "mmol", None, 0.0, None)   # no clock: as before
+        self.assertNotIn(graph.GRAY, micropyxel.frame[11 * 32:])
+
+    def test_night_clock_replaces_the_graph_at_night(self):
+        graph = self.m["graph"]
+        readings = self.series(120)
+        when = self.at(2026, 12, 2, 2 * 60 + 14)
+        graph.draw(readings, False, 70, 180, "mmol", None, 1.0, when)
+        top, bottom = micropyxel.frame[:10 * 32], micropyxel.frame[11 * 32:]
+        self.assertIn(graph.LIGHT, top)                              # 02:14 in large digits
+        self.assertIn(4, bottom)                                     # the value, in range green
+        self.assertFalse(set(range(graph.GRAD, graph.PULSE)) & set(micropyxel.frame))   # no bars
+        graph.draw(readings, True, 70, 180, "mmol", None, 1.0, when)
+        self.assertIn(graph.GRAY, micropyxel.frame[11 * 32:])        # stale: grey
+        graph.set_night_clock(False)
+        graph.draw(readings, False, 70, 180, "mmol", None, 1.0, when)
+        self.assertTrue(set(range(graph.GRAD, graph.PULSE)) & set(micropyxel.frame))    # the graph
+        graph.set_night_clock(True)
+        graph.draw(readings, False, 70, 180, "mmol", None, 0.0, when)   # by day: the graph
+        self.assertNotIn(graph.LIGHT, micropyxel.frame[:10 * 32])
+
+    def test_night_clock_setting(self):
+        self.login(nightClock=False)
+        self.assertEqual(self.m["read_state"]()["night"][4], 0)
+        self.assertFalse(self.m["graph"]._night_clock)
+        self.send({"nightClock": True})
+        self.assertEqual(self.m["read_state"]()["night"][4], 1)
+        self.assertTrue(self.m["graph"]._night_clock)
+        with self.assertRaises(ValueError):
+            self.send({"nightClock": "yes"})
 
 if __name__ == "__main__":
     unittest.main()

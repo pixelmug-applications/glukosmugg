@@ -84,6 +84,7 @@ def use_settings(value):
     last_ok = None
     graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
     graph.set_night_brightness((value or {}).get("nightBright", graph.NIGHT_BRIGHT))
+    graph.set_night_clock((value or {}).get("nightClock", True))
     readings = []
     failures = 0
     next_fetch = None
@@ -137,6 +138,9 @@ def apply_settings(path, meta):
         raise ValueError("night must be true or false")
     night_start = int(_number(incoming.get("nightStart", old.get("nightStart", clock.NIGHT_START)), "nightStart", 0, 1439))
     night_end = int(_number(incoming.get("nightEnd", old.get("nightEnd", clock.NIGHT_END)), "nightEnd", 0, 1439))
+    night_clock = incoming.get("nightClock", old.get("nightClock", True))
+    if night_clock not in (True, False):
+        raise ValueError("nightClock must be true or false")
     night_bright = int(_number(incoming.get("nightBright", old.get("nightBright", graph.NIGHT_BRIGHT)), "nightBright", 0, 100))
     tz = incoming.get("tz", old.get("tz"))
     if tz is not None:
@@ -150,7 +154,8 @@ def apply_settings(path, meta):
         raise ValueError("low must be below high")
     value = {"username": username, "password": password, "region": region,
              "unit": unit, "low": low, "high": high, "seeThrough": int(see), "night": night,
-             "nightStart": night_start, "nightEnd": night_end, "nightBright": night_bright}
+             "nightStart": night_start, "nightEnd": night_end, "nightBright": night_bright,
+             "nightClock": night_clock}
     if tz is not None:
         value["tz"] = tz
     save_settings(value)
@@ -226,7 +231,8 @@ STATE_MAX = 230   # bytes of JSON; larger states make the BLE connection drop ri
 
 def read_state():
     """The state the settings page shows. Keep it small (STATE_MAX): only what the page uses,
-    night mode packed as [on, start, end, brightness]. Never the password."""
+    night mode packed as [on, start, end, brightness, clock] with 1/0 for on/off. Never the
+    password."""
     value = readings[-1][1] if readings else None
     age = age_minutes()
     age = None if age is None else int(age)
@@ -239,8 +245,9 @@ def read_state():
         "low": int(s.get("low", 70)),
         "high": int(s.get("high", 180)),
         "seeThrough": s.get("seeThrough", graph.SEE_THROUGH),
-        "night": [s.get("night", True), s.get("nightStart", clock.NIGHT_START),
-                  s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT)],
+        "night": [int(s.get("night", True)), s.get("nightStart", clock.NIGHT_START),
+                  s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT),
+                  int(s.get("nightClock", True))],
         "status": status,
         "mgdl": value,
         "ageMin": age,
