@@ -66,6 +66,8 @@ const TEXT = {
     mugError: 'The mug reported an error. Try again.',
     seeThrough: 'See-through behind the number',
     seeHint: 'How much of the graph shows behind the face and number: 0 % is a black panel, 100 % no panel.',
+    eyes: 'Eye colour', eyeBlue: 'Blue', eyeGreen: 'Green', eyeBrown: 'Brown',
+    eyesHint: 'The colour of the face’s eyes. The mouth is skin-coloured and still shows the range: a smile in range, a straight mouth when high, a frown when low. With an old value the whole face turns grey.',
     night: 'Night mode', nightOn: 'On', nightOff: 'Off', nightFrom: 'Night from', nightTo: 'Until',
     nightBright: 'Brightness at night', nightDark: '0 % (dark)', nightClock: 'Clock at night',
     nightHint: 'At night the mug dims its display to this brightness. With the clock on it shows the time with the glucose value under it; with it off, the graph stays and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.',
@@ -130,6 +132,8 @@ const TEXT = {
     mugError: 'Muggen rapporterade ett fel. Försök igen.',
     seeThrough: 'Genomskinlighet bakom siffran',
     seeHint: 'Hur mycket av kurvan som syns bakom ansiktet och siffran: 0 % är en svart platta, 100 % ingen platta.',
+    eyes: 'Ögonfärg', eyeBlue: 'Blå', eyeGreen: 'Grön', eyeBrown: 'Brun',
+    eyesHint: 'Färgen på ansiktets ögon. Munnen är hudfärgad och visar fortfarande intervallet: ett leende inom intervallet, rak mun när det är högt, sur min när det är lågt. Med ett gammalt värde blir hela ansiktet grått.',
     night: 'Nattläge', nightOn: 'På', nightOff: 'Av', nightFrom: 'Natt från', nightTo: 'Till',
     nightBright: 'Ljusstyrka på natten', nightDark: '0 % (mörk)', nightClock: 'Klocka på natten',
     nightHint: 'På natten dämpar muggen displayen till den här ljusstyrkan. Med klockan på visar den tiden med glukosvärdet under; med den av står grafen kvar och ansiktet rör sig långsammare och gäspar ibland. Den använder telefonens tidszon, som skickas när du sparar.',
@@ -194,6 +198,8 @@ const TEXT = {
     mugError: '杯子报告了一个错误，请重试。',
     seeThrough: '数字背景透明度',
     seeHint: '表情和数字后面显示多少曲线：0% 为黑色背景，100% 为无背景。',
+    eyes: '眼睛颜色', eyeBlue: '蓝色', eyeGreen: '绿色', eyeBrown: '棕色',
+    eyesHint: '表情眼睛的颜色。嘴巴为肤色，仍会显示范围：在范围内微笑，偏高时嘴巴平直，偏低时皱眉。数值过旧时整个表情变为灰色。',
     night: '夜间模式', nightOn: '开启', nightOff: '关闭', nightFrom: '夜间开始', nightTo: '结束',
     nightBright: '夜间亮度', nightDark: '0%（熄屏）', nightClock: '夜间时钟',
     nightHint: '夜间杯子会把屏幕调到此亮度。开启时钟时显示时间，下方是血糖值；关闭时保留曲线，表情动作变慢并偶尔打哈欠。使用本手机的时区，保存时发送。',
@@ -402,7 +408,8 @@ function render(state) {
     });
     layout();
     setRange(state.low ?? 70, state.high ?? 180, state.unit || 'mmol');
-    form.elements.seeThrough.value = String(Math.round((state.seeThrough ?? 40) / 10) * 10);
+    form.elements.seeThrough.value = String(Math.round((state.s ?? state.seeThrough ?? 40) / 10) * 10);   // "seeThrough" before 1.9
+    form.elements.eyes.value = String(state.e ?? 0);                   // 0 blue, 1 green, 2 brown
     const [nightOn = true, nightStart = 22 * 60, nightEnd = 7 * 60, nightBright = 40, nightClock = true] = Array.isArray(state.night) ? state.night : [];
     form.elements.night.value = nightOn ? 'on' : 'off';             // 1/0 (true/false before 1.6)
     form.elements.nightStart.value = hhmm(nightStart);
@@ -643,6 +650,7 @@ form.onsubmit = async (event) => {
   const nightEnd = minutes(data.get('nightEnd'), 7 * 60);
   const nightBright = Number(data.get('nightBright'));
   const nightClock = data.get('nightClock') !== 'off';
+  const eyes = Number(data.get('eyes'));
   let weather = null;
   if (data.get('weather') === 'on') {
     if (!place && !current?.w) return say(t('needPlace'), 'err');
@@ -650,7 +658,7 @@ form.onsubmit = async (event) => {
     if (place) Object.assign(weather, { lat: place.lat, lon: place.lon });
   }
   const settings = {
-    people, unit, low, high, seeThrough, night, nightStart, nightEnd, nightBright, nightClock, tz: timeZone(), weather,
+    people, unit, low, high, seeThrough, night, nightStart, nightEnd, nightBright, nightClock, eyes, tz: timeZone(), weather,
   };
 
   saveBtn.disabled = true;
