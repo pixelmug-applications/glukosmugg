@@ -14,7 +14,8 @@ the graph shows through a dark panel; how much (40 % by default) is a setting on
 The leftmost column is a light-grey bar that fills from the bottom up while the mug waits to
 fetch the next value, and starts empty again after each fetch. The two rightmost columns are a
 **forecast**: faint, near-black grey ghost bars with a light-grey top where glucose would be in
-10 and 20 minutes if it kept the slope of the last 20 minutes. Grey is no zone's colour, so the
+10 and 20 minutes if it kept the slope of the last 20 minutes. They blink by turns, one column at a
+time every half second. Grey is no zone's colour, so the
 forecast never looks like a measured value (it is only a guess, and left out when the value is
 old or the data has gaps).
 

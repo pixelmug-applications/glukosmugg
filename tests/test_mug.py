@@ -979,12 +979,18 @@ class MugTest(unittest.TestCase):
         graph = self.m["graph"]
         rising = [(NOW - (71 - i) * 5 * MINUTE, 100 + max(0, i - 66) * 10) for i in range(72)]  # +2/min
         self.assertEqual([round(v) for v in graph.forecast.predict(rising)], [170, 190])
+        blink = graph.forecast.BLINK_F
         self.frames(rising, graph.SLIDE_F + 2)
-        for x, v in ((30, 170), (31, 190)):
+        for x, v in ((30, 170), (31, 190)):                          # by turns, one at a time
+            self.frames(rising, (blink - graph._frame % blink) % blink)
+            if (graph._frame // blink) % 2 != x - 30:
+                self.frames(rising, blink)
             column = [micropyxel.frame[y * 32 + x] for y in range(16)]
             self.assertEqual(column.index(graph.LIGHT), graph._row(v))    # its top, light grey
             self.assertEqual(set(column[graph._row(v) + 1:]), {graph.GHOST})   # a faint ghost bar
             self.assertFalse({2, 4, 6} & set(column))                # never a zone's colour
+            other = 61 - x
+            self.assertFalse({graph.GHOST, graph.LIGHT} & {micropyxel.frame[y * 32 + other] for y in range(16)})
         self.frames(rising, 1, stale=True)
         self.assertEqual({micropyxel.frame[y * 32 + 31] for y in range(16)}, {graph.BG})
         gap = rising[:-3] + [(NOW + 30 * MINUTE, 200)]                # an old gap: no forecast

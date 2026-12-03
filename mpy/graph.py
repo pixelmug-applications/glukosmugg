@@ -28,7 +28,7 @@
 #     flowers on Midsummer Eve and fireworks at New Year (extras.py)
 #   - the two rightmost columns are a forecast, in greys so it never looks measured: faint
 #     ghost bars with a light-grey top where the slope of the last 20 minutes leads in 10 and
-#     20 minutes (forecast.py)
+#     20 minutes, blinking by turns (forecast.py)
 #   - with weather switched on, a third short view shows the weather at a chosen place: an
 #     animated sun, moon, clouds, fog, rain, snow or thunder and the temperature (weather.py)
 #   - with two people the graph switches between them with a small letter in the corner, and the

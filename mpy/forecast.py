@@ -1,5 +1,6 @@
 # forecast.py — the two columns right of the newest bar: where glucose is heading in 10 and
-# 20 minutes if it keeps the slope of the last 20 minutes, drawn as faint grey ghost bars.
+# 20 minutes if it keeps the slope of the last 20 minutes, drawn as faint grey ghost bars that
+# blink by turns, one at a time, so they never pass for measured values.
 # Kept apart from graph.py so each module compiles in less memory on the mug; it draws with
 # graph.py's colours, imported when first drawn (graph.py imports this module).
 
@@ -7,6 +8,7 @@
 FORECAST_MIN = (10, 20)   # the forecast columns: 10 and 20 minutes ahead
 FORECAST_FIT = 20         # from the slope of the last 20 minutes
 MAX_SLOPE = 4.0           # mg/dL per minute, at most
+BLINK_F = 5               # each column shows for 0.5 s, then the other
 
 
 def predict(readings):
@@ -34,18 +36,18 @@ def predict(readings):
 
 def draw(readings, stale, low, high):
     """The two columns right of the newest bar: near-black grey ghost bars with a light-grey top
-    at the forecast. Grey is no zone's colour, so the forecast never looks like a measured value
-    (and it is left out when the value is old, the only other time the graph turns grey)."""
+    at the forecast, one column at a time (10 minutes, then 20, every BLINK_F frames). Grey is
+    no zone's colour, so the forecast never looks like a measured value (and it is left out
+    when the value is old, the only other time the graph turns grey)."""
     import graph as g
     if stale:
         return
     values = predict(readings)
     if values is None:
         return
-    for k in range(len(values)):
-        v = values[k]
-        x = g.GRAPH_X + g.DATA_W + k
-        top = g._row(v)
-        for y in range(top + 1, g.H):
-            g.pyxel.pset(x, y, g.GHOST)
-        g.pyxel.pset(x, top, g.LIGHT)
+    k = (g._frame // BLINK_F) % len(values)
+    x = g.GRAPH_X + g.DATA_W + k
+    top = g._row(values[k])
+    for y in range(top + 1, g.H):
+        g.pyxel.pset(x, y, g.GHOST)
+    g.pyxel.pset(x, top, g.LIGHT)
