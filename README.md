@@ -4,6 +4,16 @@ Your glucose graph on a PixelMug S1 Pro or S1 Lite, fetched and drawn by the mug
 **Dexcom Share**, **LibreLinkUp** (FreeStyle Libre 2 and 3) or a **Nightscout** site (which covers
 most other CGM setups: xDrip+, Juggluco, AAPS, Loop, and bridges for Medtronic and Eversense).
 
+![GlukosMugg on the mug: the graph grows in, the face blinks and the forecast blinks by turns](docs/images/graph.gif)
+
+| The face and colours follow the value | A tap shows the weather and the time in range |
+| --- | --- |
+| ![In range, steady with sunglasses, high, low, an old value and a second person](docs/images/moods.png) | ![Weather, snow, time in range, the night clock and SETUP](docs/images/views.png) |
+
+![Blue, green or brown eyes, chosen on the settings page](docs/images/eyes.png)
+
+*Mockups drawn from the mug's own code with made-up values (`python3 scripts/render_mockups.py`).*
+
 The mug logs in to the source,
 reads the last 6 hours once per sensor reading (every 5 minutes, 20 s after the
 next reading is due) and draws a 32×16 graph: one bar per column, and at the top a small face
@@ -201,6 +211,8 @@ mpy/mps.json                  MPS manifest (name, version)
 webapp/                       settings page (Vite), served from GitHub Pages
 scripts/upload-mps.mjs        package mpy/ and upload it to an MPS ID
 scripts/publish-settings-page.sh  build webapp/ and publish it to gh-pages
+scripts/render_mockups.py     draw the pictures in docs/images from mpy/ (needs Pillow)
+docs/images/                  mockups of the display
 ```
 
 ## Check on a computer
