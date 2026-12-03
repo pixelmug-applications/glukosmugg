@@ -83,8 +83,8 @@ class Weather:
         n = int(math.floor(t + 0.5))
         return "0" if n == 0 else str(n)
 
-    def draw(self, frame):
-        draw(frame, kind(self.code, self.day), self.text())
+    def draw(self, frame, clock=None):
+        draw(frame, kind(self.code, self.day), self.text(), clock)
 
 
 # ---------------------------------------------------------------- the picture
@@ -141,7 +141,8 @@ def _falling(g, frame, n, speed, col, wobble=False, x0=2, y0=6):
             g.pyxel.pset(x, y - 1, col)               # rain falls in streaks
 
 
-def draw(frame, what, temp):
+def draw(frame, what, temp, clock=None):
+    """clock: the time as '14:35', shown small above the temperature, or None."""
     import graph as g
     drift = (0, 1, 2, 1)[(frame // 8) % 4]             # clouds sway to and fro
     if what == "sun":
@@ -174,10 +175,14 @@ def draw(frame, what, temp):
             _falling(g, frame, 5, 5, g.BLUE)
             if frame % 25 < 4:                           # a flash every 2.5 s
                 g._glyph(5, 6, BOLT, 6, 2, 2)
-    # the temperature, large if it fits, with a small degree sign
+    # the temperature, large if it fits, with a small degree sign; under the time if there is one
     room = g.W - ICON_W - 2
+    y = 3
+    if clock:
+        g._text(ICON_W + 2 + (room - g._text_width(clock)) // 2, 0, clock, g.GRAY)
+        y = 6
     sx = 2 if g._text_width(temp, 2) + 3 <= room else 1
     width = g._text_width(temp, sx) + 3
     x = ICON_W + 2 + (room - width) // 2
-    g._text(x, 3, temp, g.WHITE, sx, 2)
-    g._glyph(x + width - 2, 3, DEGREE, g.WHITE)
+    g._text(x, y, temp, g.WHITE, sx, 2)
+    g._glyph(x + width - 2, y, DEGREE, g.WHITE)

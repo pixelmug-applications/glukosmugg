@@ -52,8 +52,8 @@ bars; on Christmas Eve the face wears a red hat, on Midsummer Eve a crown of flo
 first 20 minutes of the new year have fireworks (night mode steps aside for them).
 
 **Taps and sand** (the mug's motion sensor): a tap on the mug, or on the table beside it, shows
-the large number at once, and another tap while a short view is on shows the next one (weather,
-time in range). Tip the mug to drink and the top of the curve turns into sand: it jumps up and
+the weather and the time in range by turns (only the time in range without weather); both views
+show the time of day in small grey digits. Tip the mug to drink and the top of the curve turns into sand: it jumps up and
 pours toward the low side while the face gapes, with the number still in front. When the mug has
 stood upright for 1.5 seconds the sand goes and the bars grow back. Setting the mug down after a
 drink does not count as a tap. **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the

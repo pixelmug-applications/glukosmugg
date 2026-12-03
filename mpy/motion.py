@@ -1,6 +1,6 @@
 # motion.py — the mug's motion sensor (g_sensor) and particle engine (pixel_dust):
-#   - a tap (knocking on the mug, or setting it down) shows the large number at once; another
-#     tap while a short view is on shows the next one (weather, time in range)
+#   - a tap (knocking on the mug, or setting it down) shows the weather and the time in range by
+#     turns (graph.skip)
 #   - tipping the mug to drink turns the top of the curve into sand: it jumps up, pours toward
 #     the low side and piles up in the valleys between the bars; when the mug has stood upright
 #     for a moment the sand goes and the bars grow back
