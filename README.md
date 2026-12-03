@@ -6,9 +6,15 @@ most other CGM setups: xDrip+, Juggluco, AAPS, Loop, and bridges for Medtronic a
 
 ![GlukosMugg on the mug: the graph grows in, the face blinks and the forecast blinks by turns](docs/images/graph.gif)
 
-| The face and colours follow the value | A tap shows the weather and the time in range |
-| --- | --- |
-| ![In range, steady with sunglasses, high, low, an old value and a second person](docs/images/moods.png) | ![Weather, snow, time in range, the night clock and SETUP](docs/images/views.png) |
+**The face and colours follow the value:**
+
+![In range, steady with sunglasses, high, low, an old value and a second person](docs/images/moods.png)
+
+**A tap shows the weather and the time in range, and at night a dimmed clock:**
+
+![Weather, snow, time in range, the night clock and SETUP](docs/images/views.png)
+
+**Eyes in blue, green or brown:**
 
 ![Blue, green or brown eyes, chosen on the settings page](docs/images/eyes.png)
 
