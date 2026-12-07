@@ -1,4 +1,4 @@
-"""Checks of the mug code under CPython, with stand-ins for micropyxel, requests and maopaoBleApp.
+"""Checks of the mug code under CPython, with stand-ins for micropyxel, requests, maopaoBleApp and esp32.
 
     python3 -m unittest discover -s tests        (or: npm test)
 
@@ -20,6 +20,7 @@ MPY = os.path.join(HERE, "..", "mpy")
 sys.path.insert(0, os.path.join(HERE, "stubs"))
 sys.path.insert(0, MPY)
 
+import esp32  # noqa: E402  (stub)
 import micropyxel  # noqa: E402  (stub)
 import requests  # noqa: E402  (stub)
 
@@ -74,7 +75,9 @@ class MugTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.cwd = os.getcwd()
-        os.chdir(self.dir)                       # settings.json is written here
+        os.chdir(self.dir)                       # settings.json (the fallback) is written here
+        esp32.FLASH.clear()
+        esp32.FAIL_WRITES = False
         CLOCK.update(now=NOW / 1000, ticks=0)
         requests.calls.clear()
         requests.handler = None
@@ -83,6 +86,10 @@ class MugTest(unittest.TestCase):
     def tearDown(self):
         os.chdir(self.cwd)
         shutil.rmtree(self.dir)
+
+    def saved(self):
+        """The settings as stored in the mug's NVS."""
+        return json.loads(esp32.FLASH[("GlukosMugg", "settings")].decode())
 
     def send(self, settings):
         path = os.path.join(self.dir, "incoming.json")
@@ -105,18 +112,62 @@ class MugTest(unittest.TestCase):
         self.assertNotIn("s3cret-pass", json.dumps(state))
         self.assertNotIn("password", state)
 
-    def test_saved_only_in_settings_json(self):
+    def test_saved_only_in_nvs(self):
         self.login()
-        with open("settings.json") as f:
-            saved = json.load(f)
+        saved = self.saved()
         self.assertEqual(saved["people"][0]["pass"], "s3cret-pass")    # stored on the mug, documented
-        self.assertEqual(sorted(os.listdir(self.dir)), ["incoming.json", "settings.json"])
+        self.assertEqual(list(esp32.FLASH), [("GlukosMugg", "settings")])
+        self.assertEqual(os.listdir(self.dir), ["incoming.json"])     # no file copy
+
+    def test_settings_survive_a_reinstall(self):
+        self.login(seeThrough=70)
+        for name in os.listdir(self.dir):                              # the reinstall wipes the files
+            os.remove(os.path.join(self.dir, name))
+        self.m = load_main()
+        value = self.m["load_settings"]()
+        self.assertEqual(value["people"][0]["user"], "tester@example.com")
+        self.assertEqual(value["seeThrough"], 70)
+
+    def test_old_settings_json_moves_into_nvs(self):
+        with open("settings.json", "w") as f:
+            json.dump({"people": [{"src": "dexcom", "user": "tester@example.com",
+                                   "pass": "s3cret-pass", "region": "eu"}],
+                       "unit": "mmol", "low": 70, "high": 180}, f)
+        value = self.m["load_settings"]()
+        self.assertEqual(value["people"][0]["pass"], "s3cret-pass")
+        self.assertEqual(self.saved()["people"][0]["pass"], "s3cret-pass")
+        self.assertFalse(os.path.exists("settings.json"))
+
+    def test_without_nvs_the_file_is_used(self):
+        store = self.m["store"]
+        nvs, store._nvs = store._nvs, None
+        try:
+            self.login()
+            with open("settings.json") as f:
+                self.assertEqual(json.load(f)["people"][0]["pass"], "s3cret-pass")
+            self.assertEqual(esp32.FLASH, {})
+            self.assertEqual(self.m["load_settings"]()["people"][0]["user"], "tester@example.com")
+            self.m["forget"]({}, None)
+            self.assertFalse(os.path.exists("settings.json"))
+        finally:
+            store._nvs = nvs
+
+    def test_a_failed_nvs_write_falls_back_to_the_file_without_a_stale_copy(self):
+        self.login()
+        esp32.FAIL_WRITES = True
+        self.send({"unit": "mgdl"})
+        self.assertEqual(esp32.FLASH, {})                              # the older copy is gone
+        self.assertEqual(self.m["load_settings"]()["unit"], "mgdl")
+
+    def test_a_torn_nvs_blob_is_dropped(self):
+        esp32.FLASH[("GlukosMugg", "settings")] = b'{"people": [{"src": "dex'
+        self.assertIsNone(self.m["load_settings"]())
+        self.assertEqual(esp32.FLASH, {})
 
     def test_empty_fields_keep_the_stored_login(self):
         self.login(seeThrough=70)
         self.send({"unit": "mgdl"})
-        with open("settings.json") as f:
-            saved = json.load(f)
+        saved = self.saved()
         person = saved["people"][0]
         self.assertEqual((person["user"], person["pass"]), ("tester@example.com", "s3cret-pass"))
         self.assertEqual((saved["unit"], saved["seeThrough"]), ("mgdl", 70))
@@ -124,7 +175,9 @@ class MugTest(unittest.TestCase):
     def test_forget_removes_the_login(self):
         self.login()
         self.m["forget"]({}, None)
+        self.assertEqual(esp32.FLASH, {})
         self.assertFalse(os.path.exists("settings.json"))
+        self.assertIsNone(self.m["load_settings"]())
         self.assertEqual(self.m["read_state"]()["p"], [])
 
     def test_state_stays_small_enough_for_bluetooth(self):
@@ -141,15 +194,13 @@ class MugTest(unittest.TestCase):
     # ------------------------------------------------------------ validation
     def test_invalid_settings_are_rejected_and_nothing_changes(self):
         self.login()
-        with open("settings.json") as f:
-            before = f.read()
+        before = self.saved()
         for bad in ({"region": "mars"}, {"unit": "kg"}, {"low": 30}, {"high": 500},
                     {"low": 180, "high": 70}, {"seeThrough": 150}, {"seeThrough": -1}):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     self.send(bad)
-        with open("settings.json") as f:
-            self.assertEqual(f.read(), before)
+        self.assertEqual(self.saved(), before)
 
     def test_login_required_on_first_save(self):
         with self.assertRaises(ValueError):
@@ -555,8 +606,7 @@ class MugTest(unittest.TestCase):
     def test_night_mode_settings(self):
         self.login(night=False, tz={"std": 60, "dst": 120, "rule": "eu"},
                    nightStart=23 * 60 + 30, nightEnd=6 * 60, nightBright=10)
-        with open("settings.json") as f:
-            saved = json.load(f)
+        saved = self.saved()
         self.assertEqual((saved["night"], saved["tz"]), (False, {"std": 60, "dst": 120, "rule": "eu"}))
         self.assertEqual(self.m["night_level"](), 0.0)
         self.send({"night": True})                                 # tz and hours kept
@@ -790,12 +840,10 @@ class MugTest(unittest.TestCase):
     def test_nightscout_settings_are_checked_and_the_token_kept(self):
         self.ns_login(token="readable-0123456789abcdef")
         self.send({"people": [{"src": "ns", "url": "https://cgm.example.net"}]})   # same site
-        with open("settings.json") as f:
-            person = json.load(f)["people"][0]
+        person = self.saved()["people"][0]
         self.assertEqual((person["url"], person["token"]), ("https://cgm.example.net", "readable-0123456789abcdef"))
         self.send({"people": [{"src": "ns", "url": "https://other.example.net"}]})     # new site
-        with open("settings.json") as f:
-            self.assertEqual(json.load(f)["people"][0]["token"], "")
+        self.assertEqual(self.saved()["people"][0]["token"], "")
         for bad in ("cgm.example.net", "https://x.example.net/?token=1", "ftp://x.example.net"):
             with self.subTest(url=bad):
                 with self.assertRaises(ValueError):
@@ -1006,18 +1054,15 @@ class MugTest(unittest.TestCase):
 
     def test_weather_place_is_rounded_and_can_be_switched_off(self):
         self.login(weather={"lat": 59.306283, "lon": 18.117701})
-        with open("settings.json") as f:
-            self.assertEqual(json.load(f)["weather"], {"lat": 59.31, "lon": 18.12, "f": False})
+        self.assertEqual(self.saved()["weather"], {"lat": 59.31, "lon": 18.12, "f": False})
         self.assertEqual(self.m["read_state"]()["w"], 1)
         self.send({"weather": {"f": True}})                     # keeps the place
-        with open("settings.json") as f:
-            self.assertEqual(json.load(f)["weather"], {"lat": 59.31, "lon": 18.12, "f": True})
+        self.assertEqual(self.saved()["weather"], {"lat": 59.31, "lon": 18.12, "f": True})
         self.assertEqual(self.m["read_state"]()["w"], 2)
         self.send({"unit": "mgdl"})                             # other settings keep it on
         self.assertEqual(self.m["read_state"]()["w"], 2)
         self.send({"weather": None})
-        with open("settings.json") as f:
-            self.assertNotIn("weather", json.load(f))
+        self.assertNotIn("weather", self.saved())
         self.assertEqual(self.m["read_state"]()["w"], 0)
         for bad in ({"lat": 91, "lon": 0}, {"lat": 0, "lon": "x"}, {"lat": 0, "lon": 0, "f": 1}, "here"):
             with self.subTest(bad=bad):

@@ -96,8 +96,8 @@ Once it runs, no phone or computer has to stay on.
 | `mpy/` | The mug (MicroPython) | `dexcom.py`, `libre.py`, `nightscout.py` clients, `graph.py` drawing, `__main__.py` loop + Bluetooth |
 
 **Where the logins live.** The settings page sends them over Bluetooth (BLE app id
-`GlukosMugg`, config `settings`) straight to the mug, which keeps them in `settings.json` in
-its own flash. They never go through the bot, Studio or any server, and they are not part of the
+`GlukosMugg`, config `settings`) straight to the mug, which keeps them in its NVS flash
+(`esp32.NVS`, namespace `GlukosMugg`; see `mpy/store.py`). They never go through the bot, Studio or any server, and they are not part of the
 code. The page only ever gets a masked username or the site's host name back
 (`to***@example.com`, `my.site.example`), never a password or token.
 
@@ -109,7 +109,10 @@ For Nightscout, give the site's address and, unless anyone may read it, an acces
 (`readable-…`, sent as `?token=`) or the API secret (sent as its SHA-1). The mug reads
 `/api/v1/entries/sgv.txt` line by line straight from the connection and keeps one value per 5
 minutes, so 1-minute sensors do not fill its memory.
-A reinstall may wipe the mug's files; it then shows **SETUP** until you send the form again.
+The NVS flash survives a reboot, a reinstall of the app and Studio's device-code updates, so the
+form only needs to be sent once. On firmware without `esp32.NVS` the mug falls back to
+`settings.json`, which a reinstall may wipe; it then shows **SETUP** until you send the form again.
+An older `settings.json` is moved into NVS the first time the new version starts.
 
 ## On the mug
 
@@ -143,12 +146,12 @@ changing `webapp/`, run `scripts/publish-settings-page.sh`. Set `GLUKOSMUGG_SETT
 another address. The page hides **Install app on the mug** during a Studio test run, where an install
 from the page would stop the running code.
 
-Every **Update and run device code** in Studio wipes the mug's files, including the saved login,
-so send `/settings` again afterwards.
+Every **Update and run device code** in Studio wipes the mug's files. The saved login is in NVS
+and stays (from 1.13.0; before that it was in `settings.json` and had to be sent again).
 
 Studio's test run lasts while the agent runs; stopping it restarts the mug. A permanent
 install goes through **Deploy application** (bot + WebApp on a server, `mpy/` uploaded as an
-MPS package). `settings.json` is created on the mug at runtime and is never in `mpy/`.
+MPS package). The settings are created on the mug at runtime and are never in `mpy/`.
 
 ## Run without a server
 
@@ -228,11 +231,12 @@ npm test
 ```
 
 runs `tests/test_mug.py` under CPython with the stand-ins in `tests/stubs/` for `micropyxel`,
-`requests` and `maopaoBleApp` (no network, no mug), then checks that every text of the settings
+`requests`, `maopaoBleApp` and `esp32` (no network, no mug), then checks that every text of the settings
 page exists in English, Swedish and Chinese. The tests cover what matters most for a glucose
 display:
 
-- passwords and tokens are stored only in the mug's `settings.json` and never appear in what the
+- passwords and tokens are stored only in the mug's NVS (or `settings.json` without NVS), survive
+  a reinstall, and never appear in what the
   mug reports back, and empty fields keep the stored login;
 - invalid settings are rejected and leave the saved ones unchanged;
 - a rejected login or token stops all further calls to that source until new settings arrive;
@@ -275,7 +279,7 @@ after a power cut), by the time since the last successful fetch on its own timer
 that is not being refreshed still turns grey. It has no alarms and does not warn about highs or lows.
 
 **Privacy.** The logins and tokens go from the settings page to the mug over Bluetooth and are
-stored on the mug, unencrypted, in `settings.json`. The mug talks directly to the sources; the
+stored on the mug, unencrypted, in its NVS flash (or `settings.json` on firmware without NVS). The mug talks directly to the sources; the
 logins and the glucose values never pass through the bot, Studio, GitHub or any other server. The
 settings page only ever gets a masked username or host name back, never a password or token.
 Remove the logins (the settings page's "Remove the logins from the mug") before giving the mug
