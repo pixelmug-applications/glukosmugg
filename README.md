@@ -10,9 +10,9 @@ most other CGM setups: xDrip+, Juggluco, AAPS, Loop, and bridges for Medtronic a
 
 ![In range, steady with sunglasses, high, low, an old value and a second person](docs/images/moods.png)
 
-**A tap shows the weather and the time in range, and at night a dimmed clock:**
+**A tap shows the weather, your drink and the time in range, and at night a dimmed clock:**
 
-![Weather, snow, time in range, the night clock and SETUP](docs/images/views.png)
+![Weather, snow, time in range, a hot drink, the night clock and SETUP](docs/images/views.png)
 
 **Eyes in blue, green or brown:**
 
@@ -49,6 +49,16 @@ and the temperature in °C or °F. The mug asks [Open-Meteo](https://open-meteo.
 key or account) every 30 minutes, after any glucose fetch that is due and never while a phone is
 connected; the view leaves the cycle when it has had no answer for 3 hours.
 
+While there is a **warm drink** in the mug, one more short view shows a cup with rising steam
+and the drink's temperature from the mug's own sensor: amber with three wisps from 60 °C, mint
+with two from 40 °C, blue without steam below that. When a drink cools slowly below 40 °C the
+cycle jumps to this view once, so you see that your coffee got cold; a drink poured out (a fast
+fall) does not count. The view comes from 30 °C and leaves below 28 °C, since an empty mug reads
+about the room. It uses °F when the weather does. Nothing is sent anywhere. The firmware's `temp`
+module still reads the wrong pin and always gives 125 °C; Jeejio has promised a fix, and until
+it is installed the view simply never shows. The thresholds are first guesses, to be tuned on a
+real mug once the fix is out.
+
 The display is animated: the face blinks and glances around, sleeps (closed eyes, a rising "z")
 when the value is old, and winks with a short sparkle when a new value brings glucose back into
 range. A new value slides the curve into place and grows the newest bar from the bottom; the bars
@@ -69,8 +79,8 @@ bars; on Christmas Eve the face wears a red hat, on Midsummer Eve a crown of flo
 first 20 minutes of the new year have fireworks (night mode steps aside for them).
 
 **Taps and sand** (the mug's motion sensor): a tap on the mug, or on the table beside it, shows
-the weather and the time in range by turns (only the time in range without weather); both views
-show the time of day in small grey digits. Tip the mug to drink and the top of the curve turns into sand: it jumps up and
+the drink (while there is a warm one), the weather and the time in range by turns (only the time
+in range without the others); these views show the time of day in small grey digits. Tip the mug to drink and the top of the curve turns into sand: it jumps up and
 pours toward the low side while the face gapes, with the number still in front. When the mug has
 stood upright for 1.5 seconds the sand goes and the bars grow back. Setting the mug down after a
 drink does not count as a tap. **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the
@@ -211,6 +221,8 @@ mpy/nightscout.py             Nightscout client (reads the text list line by lin
 mpy/graph.py                  32×16 graph, face, number and animations
 mpy/forecast.py               the ghost-bar forecast in the two rightmost columns
 mpy/weather.py                Open-Meteo weather and its animated view
+mpy/drink.py                  the drink's temperature from the mug's sensor and its cup view
+mpy/store.py                  keeps the settings in NVS (settings.json as a fallback)
 mpy/motion.py                 taps and pouring sand (g_sensor, pixel_dust)
 mpy/clock.py                  local time and summer time for night mode and the calendar
 mpy/critter.py                the critter's walk, jumps, sled, wave and friend
@@ -231,7 +243,7 @@ npm test
 ```
 
 runs `tests/test_mug.py` under CPython with the stand-ins in `tests/stubs/` for `micropyxel`,
-`requests`, `maopaoBleApp` and `esp32` (no network, no mug), then checks that every text of the settings
+`requests`, `maopaoBleApp`, `esp32` and `temp` (no network, no mug), then checks that every text of the settings
 page exists in English, Swedish and Chinese. The tests cover what matters most for a glucose
 display:
 
@@ -248,6 +260,8 @@ display:
 - the forecast follows the slope and is left out for old values and gaps;
 - the weather place is rounded to about 1 km and is the only thing sent to Open-Meteo, the
   weather waits for glucose, and every kind of weather draws inside the display;
+- the drink view stays away on firmware that gives 125 °C, ignores odd readings, shows a cold
+  drink once but not one poured out, and reads the sensor every 5 seconds;
 - the mug asks each source at most once per sensor reading, and pauses while a phone is connected;
 - old values turn grey after 16 minutes, also when the mug's clock is not set yet;
 - the see-through panel follows its setting.

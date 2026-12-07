@@ -93,9 +93,8 @@ CLOUD = ("....11.....",
          ".1111111111",
          "11111111111",
          ".111111111.")
-DEGREE = ("11", "11")
 BOLT = ("..1", ".1.", "111", ".1.", "1..")
-ICON_W = 13              # the picture takes columns 1-13; the temperature the rest
+ICON_W = 13              # the picture takes columns 1-13; the temperature the rest (views.degrees)
 
 
 def _cloud(g, x, y, col, under):
@@ -175,14 +174,5 @@ def draw(frame, what, temp, clock=None):
             _falling(g, frame, 5, 5, g.BLUE)
             if frame % 25 < 4:                           # a flash every 2.5 s
                 g._glyph(5, 6, BOLT, 6, 2, 2)
-    # the temperature, large if it fits, with a small degree sign; under the time if there is one
-    room = g.W - ICON_W - 2
-    y = 3
-    if clock:
-        g._text(ICON_W + 2 + (room - g._text_width(clock)) // 2, 0, clock, g.GRAY)
-        y = 6
-    sx = 2 if g._text_width(temp, 2) + 3 <= room else 1
-    width = g._text_width(temp, sx) + 3
-    x = ICON_W + 2 + (room - width) // 2
-    g._text(x, y, temp, g.WHITE, sx, 2)
-    g._glyph(x + width - 2, y, DEGREE, g.WHITE)
+    import views
+    views.degrees(ICON_W, temp, g.WHITE, clock)

@@ -1,0 +1,120 @@
+# drink.py — the drink's temperature from the mug's own sensor, as one more short view in the
+# graph's cycle while there is a warm drink in the mug: a cup with rising steam on the left and
+# the temperature on the right, amber while hot, mint while just right, blue once it has cooled.
+# When a drink cools below COLD the cycle jumps to this view once ("your coffee got cold").
+#
+# The sensor is read with the firmware's temp module (temp.read(), degrees C after
+# temp.set_unit(temp.CELSIUS)). Firmware up to December 2026 reads the wrong ADC pin and always
+# gives 125.0; such readings, and anything else outside a drink's range, are ignored, so the view
+# simply stays away until a firmware with the fix is installed. Nothing is sent anywhere.
+#
+# The thresholds are first guesses and may need tuning on a real mug: an empty mug reads about
+# the room, so only drinks of SHOW_MIN or more count as "a drink in the mug".
+
+import time
+
+SAMPLE_MS = 5000      # read the sensor every 5 s
+N = 3                 # the shown value is the median of the last three readings
+BAD = 125.0           # what temp.read() gives on firmware with the wrong ADC pin
+LOWEST, HIGHEST = -20.0, 100.0   # outside this it is not a drink
+SHOW_MIN = 30.0       # a warm drink: the view joins the cycle from here ...
+HIDE_MIN = 28.0       # ... and leaves it below this
+HOT = 60.0            # from here hot (amber, three wisps of steam)
+COLD = 40.0           # below this cooled (blue, no steam) ...
+REARM = 43.0          # ... and the "got cold" jump is armed again above this
+SLOW = 1.0            # a cooling drink changes less than this per reading; a faster fall is a
+                      # drink poured out or topped up with cold water, not one that went cold
+
+
+class Drink:
+    def __init__(self, sensor, fahrenheit=False):
+        self.sensor = sensor
+        self.fahrenheit = fahrenheit
+        self.reads = []
+        self.temp = None        # degrees C, or None without a usable reading
+        self.warm = False       # a warm drink is in the mug: the view is in the cycle
+        self.armed = False
+        self.cooled = False     # set once when the drink went cold; take_cooled() clears it
+        self.next_at = None
+
+    def poll(self):
+        """Read the sensor at most every SAMPLE_MS. Never raises."""
+        now = time.ticks_ms()
+        if self.next_at is not None and time.ticks_diff(now, self.next_at) < 0:
+            return
+        self.next_at = time.ticks_add(now, SAMPLE_MS)
+        try:
+            t = float(self.sensor.read())
+        except Exception:
+            t = None
+        self.add(t)
+
+    def add(self, t):
+        if t is None or t == BAD or not LOWEST < t < HIGHEST:
+            self.reads = []
+            self.temp = None
+            self.warm = False
+            return
+        before = self.temp
+        self.reads = (self.reads + [t])[-N:]
+        self.temp = sorted(self.reads)[len(self.reads) // 2]
+        if self.warm:
+            self.warm = self.temp >= HIDE_MIN
+        else:
+            self.warm = self.temp >= SHOW_MIN
+        if self.temp >= REARM:
+            self.armed = True
+        elif self.armed and self.temp < COLD:
+            self.armed = False
+            if self.warm and before is not None and before - self.temp < SLOW:
+                self.cooled = True
+
+    def take_cooled(self):
+        c = self.cooled
+        self.cooled = False
+        return c
+
+    def text(self):
+        t = self.temp * 9 / 5 + 32 if self.fahrenheit else self.temp
+        return str(int(t + 0.5))
+
+    def draw(self, frame, clock=None):
+        draw(frame, self.temp, self.text(), clock)
+
+
+# ---------------------------------------------------------------- the picture
+CUP = ("111111111..",
+       "11111111111",
+       "111111111.1",
+       "111111111.1",
+       "11111111111",
+       "111111111..",
+       ".1111111...",
+       "..11111....")
+CUP_X, CUP_Y = 1, 8
+WISPS = {"hot": (2, 5, 8), "warm": (3, 6), "cold": ()}   # steam columns, counted from CUP_X
+WAVE = (0, 0, 1, 1, 0, 0, -1, -1)                         # each wisp sways as it rises
+
+
+def zone(temp):
+    """'hot', 'warm' or 'cold'."""
+    if temp >= HOT:
+        return "hot"
+    return "warm" if temp >= COLD else "cold"
+
+
+def draw(frame, temp, txt, clock=None):
+    """The cup with steam and the temperature; clock: the time as '14:35' above it, or None."""
+    import graph as g
+    import views
+    z = zone(temp)
+    col = {"hot": g.AMBER, "warm": g.MINT, "cold": g.BLUE}[z]
+    g._glyph(CUP_X, CUP_Y, CUP, g.LIGHT)
+    for x in range(CUP_X, CUP_X + 9):                  # the drink's surface
+        g.pyxel.pset(x, CUP_Y, col)
+    for k, dx in enumerate(WISPS[z]):
+        top = CUP_Y - 6 + (frame // 5 + 2 * k) % 3            # wisps grow and shrink by turns
+        for y in range(top, CUP_Y - 1):
+            x = CUP_X + dx + WAVE[(y + frame // 2 + 3 * k) % len(WAVE)]
+            g.pyxel.pset(x, y, g.GRAY if y < top + 2 else g.LIGHT)
+    views.degrees(views.ICON_W, txt, col, clock)
