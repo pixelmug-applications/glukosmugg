@@ -11,6 +11,26 @@ def hhmm(when):
     return "%02d:%02d" % (when[1] // 60, when[1] % 60)
 
 
+ICON_W = 13              # the weather and drink views: a picture in columns 1-13, the temperature after it
+DEGREE = ("11", "11")
+
+
+def degrees(icon_w, txt, col, clock=None):
+    """A temperature right of a picture icon_w columns wide: large if it fits, with a small degree
+    sign; under the time of day in small grey digits if clock is given ('14:35')."""
+    import graph as g
+    room = g.W - icon_w - 2
+    y = 3
+    if clock:
+        g._text(icon_w + 2 + (room - g._text_width(clock)) // 2, 0, clock, g.GRAY)
+        y = 6
+    sx = 2 if g._text_width(txt, 2) + 3 <= room else 1
+    width = g._text_width(txt, sx) + 3
+    x = icon_w + 2 + (room - width) // 2
+    g._text(x, y, txt, col, sx, 2)
+    g._glyph(x + width - 2, y, DEGREE, col)
+
+
 def _centre(txt, sx=1):
     import graph as g
     return g.GRAPH_X + (g.W - g.GRAPH_X - g._text_width(txt, sx)) // 2

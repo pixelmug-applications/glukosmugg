@@ -2,7 +2,9 @@
 # with the current value. No phone or computer is needed once it runs.
 #
 # With weather switched on it also asks Open-Meteo every 30 minutes for the weather at a chosen
-# place, shown as one more short view between the graphs (weather.py).
+# place, shown as one more short view between the graphs (weather.py). While there is a warm
+# drink in the mug, its temperature from the mug's own sensor is one more (drink.py); firmware
+# that cannot read the sensor yet gives 125 degrees, and then that view never shows.
 #
 # Sources: Dexcom Share, LibreLinkUp or a Nightscout site (dexcom.py, libre.py, nightscout.py;
 # only the ones in use are imported). A person can also have a Nightscout site as a backup, asked
@@ -38,6 +40,7 @@ ble = BleAppService(APP_ID)
 settings = None      # dict with people, unit, low, high (mg/dL) and the display settings
 feeds = []           # one Feed per person
 sky = None           # weather.Weather while weather is switched on
+cup = None           # drink.Drink while the firmware has the temp module
 shown = 0            # the person on the display
 last_view = "graph"
 connected = False
@@ -86,6 +89,8 @@ def use_settings(value):
     if w:
         import weather
         sky = weather.Weather(w["lat"], w["lon"], w.get("f", False))
+    if cup is not None:
+        cup.fahrenheit = bool(w and w.get("f", False))      # follows the weather's unit
     shown = 0
     days.clear()
 
@@ -300,10 +305,31 @@ def update(rt):
         fetch(i)
     elif sky is not None and not connected and sky.due():
         sky.fetch()          # glucose first; the weather only when no source is waiting
+    if cup is not None:
+        cup.poll()
+
+
+def start_cup():
+    """The drink's temperature, if the firmware has the temp module (drink.py)."""
+    global cup
+    try:
+        import temp
+        try:
+            temp.set_unit(temp.CELSIUS)
+        except Exception:
+            pass
+        import drink
+        cup = drink.Drink(temp)
+    except Exception as e:
+        print("no drink temperature:", repr(e)[:40])
+        cup = None
 
 
 def draw(rt):
     graph.set_weather(sky if sky is not None and sky.fresh() else None)
+    graph.set_drink(cup if cup is not None and cup.warm else None)
+    if cup is not None and cup.take_cooled():
+        graph.show("drink")                   # once, when the drink has gone cold
     feed = feeds[pick()] if feeds else None
     if not (feed and feed.readings):
         graph.set_night(night_level())        # status words dim at night too
@@ -345,6 +371,7 @@ def main():
         graph.set_motion(motion.Motion())     # taps and sand; nothing without a motion sensor
     except Exception as e:
         print("motion error:", repr(e)[:40])
+    start_cup()
     use_settings(load_settings())   # after setup: it applies the saved see-through level
     try:
         ble.start()

@@ -19,7 +19,7 @@
 #     face and number: it jumps up steep steps, sleds down steep slopes, rests, waves to the
 #     face, and on the day after a good day meets a friend (critter.py)
 #   - after two hours in range the face puts on brown sunglasses for half a minute
-#   - a tap on the mug shows the weather and the time in range by turns; tipping it to drink pours the top of the
+#   - a tap on the mug shows the drink, the weather and the time in range by turns; tipping it to drink pours the top of the
 #     curve out as sand while the face gapes (motion.py)
 #   - at night (night mode, by default 22-07 local time at 40 %) the display dims, the face moves slower and yawns, and
 #     in the morning it wakes with a big yawn and a few rays of sun; with the night clock on
@@ -31,6 +31,9 @@
 #     20 minutes, blinking by turns (forecast.py)
 #   - with weather switched on, a third short view shows the weather at a chosen place: an
 #     animated sun, moon, clouds, fog, rain, snow or thunder and the temperature (weather.py)
+#   - while there is a warm drink in the mug (and the firmware reads its sensor), one more short
+#     view shows a steaming cup and the drink's temperature; it jumps in once when the drink has
+#     gone cold (drink.py)
 #   - with two people the graph switches between them with a small letter in the corner, and the
 #     night clock shows both values; the countdown bar turns amber while a backup source is used
 # None of it is an alarm: the mug has no alarms, and nothing flashes for a low value.
@@ -213,6 +216,7 @@ _night = 0.0
 _wake_at = -WAKE_F
 _who = None             # (index, letter) of the person shown, with two people
 _weather = None         # an object with draw(frame) while there is fresh weather, else None
+_drink = None           # an object with draw(frame) while there is a warm drink, else None
 _motion = None          # a motion.Motion while the mug has a motion sensor
 _tapped = None          # the view the latest tap showed
 _slots = {}             # person index -> (_newest, _zone_prev, _hum) while the other is shown
@@ -256,6 +260,12 @@ def set_weather(w):
     """The weather view joins the cycle while w (weather.Weather with fresh data) is not None."""
     global _weather
     _weather = w
+
+
+def set_drink(d):
+    """The drink view joins the cycle while d (drink.Drink with a warm drink) is not None."""
+    global _drink
+    _drink = d
 
 
 def set_friend(on):
@@ -514,12 +524,19 @@ def _switch(who):
 
 
 def _shows():
-    return ("big", "weather", "tir") if _weather is not None else ("big", "tir")
+    shows = ["big"]
+    if _drink is not None:
+        shows.append("drink")
+    if _weather is not None:
+        shows.append("weather")
+    shows.append("tir")
+    return shows
 
 
 def view():
-    """graph | big | weather | tir, cycling: graph 30 s, then the large number for 4 s, graph 30 s,
-    the weather for 4 s (when there is weather), graph 30 s, the time in range for 4 s."""
+    """graph | big | drink | weather | tir, cycling: graph 30 s, then the large number for 4 s,
+    graph 30 s, the drink for 4 s (while there is a warm drink), graph 30 s, the weather for 4 s
+    (when there is weather), graph 30 s, the time in range for 4 s."""
     round_ = GRAPH_F + VIEW_F
     shows = _shows()
     pos = (_frame - _view_at) % (len(shows) * round_)
@@ -529,19 +546,27 @@ def view():
 
 
 def skip():
-    """A tap shows the weather and the time in range by turns (only the time in range without
-    weather); the cycle then goes on from there."""
-    global _view_at, _tapped
-    shows = _shows()
+    """A tap shows the drink, the weather and the time in range by turns (those there are; only
+    the time in range without the others); the cycle then goes on from there."""
+    global _tapped
+    taps = _shows()[1:]
     v = view()
-    if "weather" not in shows:
-        want = "tir"
-    elif v in ("weather", "tir"):
-        want = "tir" if v == "weather" else "weather"
+    if v in taps:
+        want = taps[(taps.index(v) + 1) % len(taps)]
+    elif _tapped in taps:
+        want = taps[(taps.index(_tapped) + 1) % len(taps)]
     else:
-        want = "tir" if _tapped == "weather" else "weather"
+        want = taps[0]
     _tapped = want
-    _view_at = _frame - shows.index(want) * (GRAPH_F + VIEW_F) - GRAPH_F
+    show(want)
+
+
+def show(want):
+    """Jump the cycle to the view want (one of _shows()) now; it then goes on from there."""
+    global _view_at
+    shows = _shows()
+    if want in shows:
+        _view_at = _frame - shows.index(want) * (GRAPH_F + VIEW_F) - GRAPH_F
 
 
 def _breathe(z, stale):
@@ -672,6 +697,8 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
             views.letter(_who, 11)
     elif v == "weather":
         _weather.draw(_frame, None if when is None else views.hhmm(when))
+    elif v == "drink":
+        _drink.draw(_frame, None if when is None else views.hhmm(when))
     elif v == "tir":
         views.tir(readings, low, high, _who is not None, when, _who)
         if when is None:

@@ -1129,5 +1129,162 @@ class MugTest(unittest.TestCase):
         self.assertEqual(w.text(), "0")
 
 
+    # ------------------------------------------------------------ the drink's temperature
+    def cup(self, value):
+        import temp
+        temp.VALUE, temp.reads = value, 0
+        self.addCleanup(setattr, temp, "VALUE", 125.0)
+        self.addCleanup(self.m["graph"].set_drink, None)
+        self.m["start_cup"]()
+        return self.m["cup"], temp
+
+    def pour(self, temp, values):
+        """Each value is one sensor reading, 5 s apart."""
+        for v in values:
+            temp.VALUE = v
+            CLOCK["ticks"] += 5000
+            self.m["cup"].poll()
+
+    def test_firmware_without_the_fix_never_shows_the_drink(self):
+        self.login()
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        cup, temp = self.cup(125.0)
+        graph = self.m["graph"]
+        seen = set()
+        for _ in range(3 * (graph.GRAPH_F + graph.VIEW_F)):
+            CLOCK["ticks"] += 100
+            self.m["update"](None)
+            self.m["draw"](None)
+            seen.add(graph.view())
+        self.assertGreater(temp.reads, 10)                       # it keeps asking ...
+        self.assertIsNone(cup.temp)                              # ... but 125.0 is never a drink
+        self.assertEqual(seen, {"graph", "big", "tir"})
+
+    def test_without_the_temp_module_there_is_no_cup(self):
+        saved = sys.modules.get("temp")
+        sys.modules["temp"] = None                               # import temp fails
+        try:
+            self.m["start_cup"]()
+        finally:
+            if saved is None:
+                del sys.modules["temp"]
+            else:
+                sys.modules["temp"] = saved
+        self.assertIsNone(self.m["cup"])
+        self.m["update"](None)                                   # and nothing breaks
+
+    def test_a_warm_drink_joins_the_cycle_and_leaves_it_when_gone(self):
+        self.login()
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        cup, temp = self.cup(66.0)
+        self.assertEqual(temp.unit, temp.CELSIUS)
+        self.m["update"](None)
+        self.assertTrue(cup.warm)
+        graph = self.m["graph"]
+        seen = []
+        for _ in range(3 * (graph.GRAPH_F + graph.VIEW_F)):
+            self.m["draw"](None)
+            v = graph.view()
+            if not seen or seen[-1] != v:
+                seen.append(v)
+            if v == "drink":
+                drawn = list(micropyxel.frame)
+        self.assertEqual(seen, ["graph", "big", "graph", "drink", "graph", "tir"])
+        self.assertIn(graph.AMBER, drawn)                        # hot: amber surface and digits
+        self.assertIn(graph.LIGHT, drawn)                        # the cup
+        self.assertEqual({drawn[y * 32] for y in range(16)} - {graph.LIGHT}, {0})
+        self.pour(temp, [29.0, 29.0, 29.0])                      # cooling: stays a while ...
+        self.assertTrue(cup.warm)
+        self.pour(temp, [27.0, 27.0])                            # ... and leaves below 28
+        self.assertFalse(cup.warm)
+        self.m["draw"](None)
+        self.assertIsNone(graph._drink)
+
+    def test_odd_readings_are_ignored_and_one_spike_is_smoothed(self):
+        cup, temp = self.cup(125.0)
+        self.pour(temp, [55.0, 56.0, 99.0])                      # one spike: the median stays
+        self.assertEqual(cup.temp, 56.0)
+        for bad in (125.0, 100.0, -40.0, OSError("adc")):
+            with self.subTest(bad=bad):
+                self.pour(temp, [55.0, bad])
+                self.assertIsNone(cup.temp)
+                self.assertFalse(cup.warm)
+
+    def test_the_sensor_is_read_every_five_seconds(self):
+        cup, temp = self.cup(60.0)
+        for _ in range(51):
+            CLOCK["ticks"] += 100                                # 10 fps for 5 s
+            cup.poll()
+        self.assertEqual(temp.reads, 1 + 1)                      # at once, then after 5 s
+
+    def test_a_drink_that_went_cold_shows_once(self):
+        self.login()
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        cup, temp = self.cup(125.0)
+        graph = self.m["graph"]
+        for _ in range(20):
+            self.m["draw"](None)                                 # past the new value's reset
+        self.pour(temp, [45.0, 44.0, 43.0, 42.0, 41.0, 40.4, 39.8, 39.6, 39.3])
+        self.m["draw"](None)
+        self.assertEqual(graph.view(), "drink")                  # slow cooling: it jumps in
+        drawn = set(micropyxel.frame)
+        self.assertIn(graph.BLUE, drawn)                         # cold: blue, no steam
+        for _ in range(graph.VIEW_F + 5):
+            self.m["draw"](None)
+        self.pour(temp, [38.0, 37.0])
+        self.m["draw"](None)
+        self.assertEqual(graph.view(), "graph")                  # only once
+
+    def test_a_poured_out_drink_does_not_count_as_cold(self):
+        cup, temp = self.cup(125.0)
+        self.pour(temp, [62.0, 61.0, 60.0, 24.0, 23.0, 23.0])   # emptied: a fast fall
+        self.assertFalse(cup.take_cooled())
+        self.assertFalse(cup.warm)
+
+    def test_the_drink_follows_the_weather_unit(self):
+        cup, temp = self.cup(60.0)
+        self.login()
+        cup.poll()
+        self.assertEqual(cup.text(), "60")
+        self.send({"weather": {"lat": 59.31, "lon": 18.12, "f": True}})
+        self.assertEqual(cup.text(), "140")
+
+    def test_taps_go_through_the_drink_too(self):
+        graph, m, gs = self.motion()
+        readings = self.series(120)
+        self.frames(readings, 20)
+        graph.set_drink(self)                                    # stands in for a warm drink
+        self.addCleanup(graph.set_drink, None)
+        seen = []
+        for _ in range(4):
+            gs.events = gs.EVENT_TAP
+            self.frames(readings, 6)
+            seen.append(graph.view())
+        self.assertEqual(seen, ["drink", "tir", "drink", "tir"])
+        graph.set_weather(self)
+        self.addCleanup(graph.set_weather, None)
+        self.frames(readings, graph.VIEW_F + 1)                  # back on the graph
+        graph._tapped = None
+        seen = []
+        for _ in range(3):
+            gs.events = gs.EVENT_TAP
+            self.frames(readings, 6)
+            seen.append(graph.view())
+        self.assertEqual(seen, ["drink", "weather", "tir"])
+
+    def test_every_drink_temperature_draws(self):
+        import drink
+        for t in (31.0, 45.0, 59.9, 60.0, 85.0):
+            for frame in range(0, 30, 4):
+                with self.subTest(t=t, frame=frame):
+                    micropyxel.cls(0)
+                    drink.draw(frame, t, str(int(t)), "14:35" if frame % 8 else None)
+                    self.assertEqual({micropyxel.frame[y * 32] for y in range(16)}, {0})
+        self.assertEqual([drink.zone(t) for t in (35, 40, 59, 60)], ["cold", "warm", "warm", "hot"])
+
+
 if __name__ == "__main__":
     unittest.main()
