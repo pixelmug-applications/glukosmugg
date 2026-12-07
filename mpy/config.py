@@ -1,7 +1,7 @@
-# config.py — checks the settings the WebApp sends and turns them into what settings.json keeps.
+# config.py — checks the settings the WebApp sends and turns them into what store.py keeps.
 # Kept apart from __main__.py so each module compiles in less memory on the mug.
 #
-# settings.json: {"people": [person, person?], "unit", "low", "high" (mg/dL), "seeThrough",
+# stored settings: {"people": [person, person?], "unit", "low", "high" (mg/dL), "seeThrough",
 #   "night", "nightStart", "nightEnd", "nightBright", "nightClock", "eyes" (0 blue, 1 green, 2 brown),
 #   "tz", "weather"?}
 # weather: {"lat", "lon" (rounded to 2 decimals, about 1 km), "f": true for degrees Fahrenheit}

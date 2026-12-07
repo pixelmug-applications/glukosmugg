@@ -10,15 +10,14 @@
 # each one's letter, and stays on the one who is low.
 #
 # The settings are sent from the Bubble WebApp over Bluetooth (BleAppService "GlukosMugg",
-# config "settings") and kept in settings.json on the mug. They never pass through a server.
-# A reinstall may wipe the file; the mug then shows SETUP until the form is sent again.
+# config "settings") and kept in the mug's NVS flash (store.py), which survives a reinstall and
+# Studio's device-code updates. They never pass through a server.
 #
 # One loop does everything: BLE is polled every frame; a source is asked (a blocking HTTPS call
 # of a few seconds) only while no phone is connected, plus one immediate test right after new
 # settings arrive so the form can say whether they work.
 
 import json
-import os
 import time
 
 import micropyxel as pyxel
@@ -28,9 +27,9 @@ import clock
 import config
 import feeds as feeds_mod
 import graph
+import store
 
 APP_ID = "GlukosMugg"
-SETTINGS = "settings.json"
 UNIX_2000 = 946684800
 
 ble = BleAppService(APP_ID)
@@ -61,22 +60,17 @@ def now_ms():
 
 def load_settings():
     try:
-        with open(SETTINGS, "r") as f:
-            value = config.migrate(json.load(f))
+        value = store.load()
     except (OSError, ValueError):
         return None
+    if not value:
+        return None
+    value = config.migrate(value)
     return value if value.get("people") else None
 
 
 def save_settings(value):
-    tmp = SETTINGS + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(value, f)
-    try:
-        os.remove(SETTINGS)
-    except OSError:
-        pass
-    os.rename(tmp, SETTINGS)
+    store.save(value)
 
 
 def use_settings(value):
@@ -109,10 +103,7 @@ def apply_settings(path, meta):
 
 
 def forget(params, context):
-    try:
-        os.remove(SETTINGS)
-    except OSError:
-        pass
+    store.forget()
     use_settings(None)
     print("settings forgotten")
     return {"forgotten": True}
