@@ -20,6 +20,14 @@ most other CGM setups: xDrip+, Juggluco, AAPS, Loop, and bridges for Medtronic a
 
 *Mockups drawn from the mug's own code with made-up values (`python3 scripts/render_mockups.py`).*
 
+**On a real mug, tapping from the graph to the time in range and the weather:**
+
+![GlukosMugg on a real PixelMug: the glucose graph with a face and 7.3, then time in range, then the weather](docs/images/mug.gif)
+
+**And with a cellist whose face matches the one on the mug:**
+
+<img src="docs/images/cello.gif" alt="A cellist plays next to the mug, then the camera moves in to the graph, the face and the current value" width="270">
+
 The mug logs in to the source,
 reads the last 6 hours once per sensor reading (every 5 minutes, 20 s after the
 next reading is due) and draws a 32×16 graph: one bar per column, and at the top a small face
@@ -233,7 +241,7 @@ webapp/                       settings page (Vite), served from GitHub Pages
 scripts/upload-mps.mjs        package mpy/ and upload it to an MPS ID
 scripts/publish-settings-page.sh  build webapp/ and publish it to gh-pages
 scripts/render_mockups.py     draw the pictures in docs/images from mpy/ (needs Pillow)
-docs/images/                  mockups of the display
+docs/images/                  mockups of the display and clips of the real mug
 ```
 
 ## Check on a computer
