@@ -62,10 +62,9 @@ and the drink's temperature from the mug's own sensor: amber with three wisps fr
 with two from 40 °C, blue without steam below that. When a drink cools slowly below 40 °C the
 cycle jumps to this view once, so you see that your coffee got cold; a drink poured out (a fast
 fall) does not count. The view comes from 30 °C and leaves below 28 °C, since an empty mug reads
-about the room. It uses °F when the weather does. Nothing is sent anywhere. The firmware's `temp`
-module still reads the wrong pin and always gives 125 °C; Jeejio has promised a fix, and until
-it is installed the view simply never shows. The thresholds are first guesses, to be tuned on a
-real mug once the fix is out.
+about the room. It uses °F when the weather does. Nothing is sent anywhere. It needs firmware 142
+or later: before that the firmware's `temp` module read the wrong pin and always gave 125 °C, and
+then the view simply never shows. The thresholds are first guesses, to be tuned on a real mug.
 
 The display is animated: the face blinks and glances around, sleeps (closed eyes, a rising "z")
 when the value is old, and winks with a short sparkle when a new value brings glucose back into
@@ -109,7 +108,7 @@ Once it runs, no phone or computer has to stay on.
 
 | Part | Where it runs | What it does |
 | --- | --- | --- |
-| `bot/` | Studio (or your server) | `/bindPixelMug`, `/installMPY`, `/settings` (opens the settings page) |
+| `bot/` | Studio (or your server) | `/bindPixelMug`, `/installMPY` (also switches on auto-start), `/settings` (opens the settings page), `/autostart`, `/autostartOff` |
 | `webapp/` | Bubble App on the phone | Sources and logins for one or two people, unit and range, sent to the mug over Bluetooth |
 | `mpy/` | The mug (MicroPython) | `dexcom.py`, `libre.py`, `nightscout.py` clients, `graph.py` drawing, `__main__.py` loop + Bluetooth |
 
@@ -188,9 +187,17 @@ has to run once, to post an **Open settings** button that carries the mug's bind
 4. In that page: **Install or start the app on the mug**, then **Connect to the mug** and save the
    login.
 
-**After a power cut** the mug shows its clock: an installed MPS stays on the mug but does not
-start by itself (yet; Jeejio plans an auto-start option in a firmware update). Start it again in
-either of two ways; the stored copy starts and the saved login is still there:
+**After a power cut** the mug starts GlukosMugg by itself on firmware 142 or later (Bubble app →
+the mug → OTA). `/installMPY` and the page's install button switch this on with the firmware's
+`talEnableMPSAutoStart` call, for every version of the MPS ID, so it survives the next update.
+`/autostartOff` in the bot, or **Start GlukosMugg when the mug is switched on: No** on the page,
+switches it off, and `/autostart` on again. The app may come up before Wi-Fi and the clock: until
+the first fetch works it shows **WAIT** in amber and tries again every 10 seconds; only after two
+minutes without a value does it say **ERROR** in red.
+
+On older firmware, or with auto-start off, the mug shows its clock: the installed MPS stays on the
+mug but does not start. Start it again in either of two ways; the stored copy starts and the saved
+login is still there:
 
 - **On the mug, no phone needed:** swipe across the touch area below the display until the
   Python icon appears, with a small blinking triangle pointing down beneath it. Press and hold

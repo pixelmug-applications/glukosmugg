@@ -8,6 +8,8 @@ CGM_MS = 300000                       # the sensor sends a reading every 5 min
 AFTER_MS = 20000                      # ask this long after a reading is due, so it has arrived
 MIN_GAP_MS = 240000                   # never ask a source more often than every 4 min
 RETRY_MS = (30000, 60000, 120000, 300000)   # bounded back-off after failures
+START_RETRY_MS = 10000                # until the first fetch has worked (after a power-on the mug
+START_TRIES = 12                      # may still be joining Wi-Fi), retry every 10 s, 12 times
 
 
 class Feed:
@@ -84,11 +86,21 @@ def fetch(feed, now):
         if feed.status != "auth":
             feed.status = "error" if not feed.readings else "ok"
         feed.error = repr(error)[:60]
-        wait = RETRY_MS[min(feed.failures, len(RETRY_MS) - 1)]
+        if starting(feed):
+            wait = START_RETRY_MS
+        else:
+            wait = RETRY_MS[min(feed.failures - START_TRIES if feed.last_ok is None else feed.failures,
+                                len(RETRY_MS) - 1)]
         feed.failures += 1
     feed.wait_from = time.ticks_ms()
     feed.next_fetch = None if wait is None else time.ticks_add(feed.wait_from, wait)
     return got is not None
+
+
+def starting(feed):
+    """True while no fetch has worked yet and the quick retries after a start are not used up:
+    the mug may still be joining Wi-Fi or setting its clock, which is not yet an error."""
+    return feed.last_ok is None and feed.failures < START_TRIES
 
 
 def poll_wait(got, now):

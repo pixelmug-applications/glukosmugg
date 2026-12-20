@@ -7,7 +7,7 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@jeejio-bubble/bot": "0.1.9"
+    "@jeejio-bubble/bot": "0.1.11"
   },
   "devDependencies": {
     "vite": "6.4.3"

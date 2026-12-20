@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@jeejio-bubble/bot": "0.1.9"
+    "@jeejio-bubble/bot": "0.1.11"
   },
   "description": "Dexcom glucose graph fetched and drawn on the PixelMug S1 itself",
   "license": "MIT",
