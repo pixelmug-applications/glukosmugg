@@ -4,9 +4,9 @@
 # When a drink cools below COLD the cycle jumps to this view once ("your coffee got cold").
 #
 # The sensor is read with the firmware's temp module (temp.read(), degrees C after
-# temp.set_unit(temp.CELSIUS)). Firmware up to December 2026 reads the wrong ADC pin and always
-# gives 125.0; such readings, and anything else outside a drink's range, are ignored, so the view
-# simply stays away until a firmware with the fix is installed. Nothing is sent anywhere.
+# temp.set_unit(temp.CELSIUS)). Firmware before 142 (19 December 2026) reads the wrong ADC pin and
+# always gives 125.0; such readings, and anything else outside a drink's range, are ignored, so on
+# that firmware the view simply stays away. Nothing is sent anywhere.
 #
 # The thresholds are first guesses and may need tuning on a real mug: an empty mug reads about
 # the room, so only drinks of SHOW_MIN or more count as "a drink in the mug".

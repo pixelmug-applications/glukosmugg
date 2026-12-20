@@ -42,7 +42,10 @@ const TEXT = {
     notInstalled: 'Could not reach the app on the mug. Tap “Install or start the app on the mug”, wait until the mug shows SETUP or the graph, then connect.',
     installing: 'Asking the mug to install or start the app…', installStarted: 'Starting the app on the mug. When it shows SETUP or the graph, connect if you want to change settings.',
     installRunning: 'The app is already running on the mug.', installRejected: 'The mug did not accept the install.',
-    restartHint: 'After a power cut the mug shows its clock. To start GlukosMugg again without the phone, swipe across the touch area below the display until the Python icon appears, then press and hold the touch area below the small blinking triangle until the app starts. The button above does the same from the phone.',
+    restartHint: 'After a power cut or a restart the mug starts GlukosMugg by itself (firmware 142 or later; Bubble app → the mug → OTA). On older firmware it shows its clock: swipe across the touch area below the display until the Python icon appears, then press and hold the touch area below the small blinking triangle until the app starts. The button above does the same from the phone.',
+    autoStart: 'Start GlukosMugg when the mug is switched on', autoYes: 'Yes', autoNo: 'No',
+    autoOn: 'The mug now starts GlukosMugg by itself whenever it is switched on.', autoOff: 'Auto-start is off: after a restart, start GlukosMugg with the button above.',
+    autoUnconfirmed: 'The mug did not confirm auto-start. It needs firmware 142 or later (Bubble app → the mug → OTA).',
     noMps: 'This page was opened without install details. Use /settings in the bot chat.',
     stSetup: 'No login yet', stLogin: 'Logging in…', stOk: 'Showing glucose',
     stAuth: 'Login or token rejected', stError: 'Cannot reach the source',
@@ -108,7 +111,10 @@ const TEXT = {
     notInstalled: 'Hittar inte appen på muggen. Tryck ”Installera eller starta appen på muggen”, vänta tills muggen visar SETUP eller kurvan och anslut sedan.',
     installing: 'Ber muggen installera eller starta appen…', installStarted: 'Startar appen på muggen. När den visar SETUP eller kurvan kan du ansluta om du vill ändra inställningar.',
     installRunning: 'Appen körs redan på muggen.', installRejected: 'Muggen tog inte emot installationen.',
-    restartHint: 'Efter ett strömavbrott visar muggen klockan. För att starta GlukosMugg igen utan telefonen sveper du över touchytan under displayen tills Python-ikonen syns. Håll sedan inne touchytan under den lilla blinkande triangeln tills appen startar. Knappen ovan gör samma sak från telefonen.',
+    restartHint: 'Efter ett strömavbrott eller en omstart startar muggen GlukosMugg själv (firmware 142 eller senare; Bubble-appen → muggen → OTA). På äldre firmware visar den klockan: svep över touchytan under displayen tills Python-ikonen syns och håll sedan inne touchytan under den lilla blinkande triangeln tills appen startar. Knappen ovan gör samma sak från telefonen.',
+    autoStart: 'Starta GlukosMugg när muggen slås på', autoYes: 'Ja', autoNo: 'Nej',
+    autoOn: 'Muggen startar nu GlukosMugg själv varje gång den slås på.', autoOff: 'Autostart är av: efter en omstart startar du GlukosMugg med knappen ovan.',
+    autoUnconfirmed: 'Muggen bekräftade inte autostarten. Den kräver firmware 142 eller senare (Bubble-appen → muggen → OTA).',
     noMps: 'Sidan öppnades utan installationsuppgifter. Använd /settings i chatten med boten.',
     stSetup: 'Ingen inloggning ännu', stLogin: 'Loggar in…', stOk: 'Visar glukos',
     stAuth: 'Inloggningen eller token nekades', stError: 'Når inte källan',
@@ -174,7 +180,10 @@ const TEXT = {
     notInstalled: '未找到杯子上的应用。请点击“在杯子上安装或启动应用”，等杯子显示 SETUP 或曲线后再连接。',
     installing: '正在请求杯子安装或启动应用…', installStarted: '正在杯子上启动应用。杯子显示 SETUP 或曲线后，如需修改设置即可连接。',
     installRunning: '应用已在杯子上运行。', installRejected: '杯子未接受安装请求。',
-    restartHint: '断电后杯子会显示时钟。如需不用手机重新启动 GlukosMugg：在屏幕下方的触摸区域滑动，直到出现 Python 图标，然后长按闪烁的小三角形下方的触摸区域，直到应用启动。上方按钮可在手机上完成同样的操作。',
+    restartHint: '断电或重启后，杯子会自动启动 GlukosMugg（需要固件 142 或更高版本；Bubble 应用 → 杯子 → OTA）。在较旧的固件上杯子会显示时钟：在屏幕下方的触摸区域滑动，直到出现 Python 图标，然后长按闪烁的小三角形下方的触摸区域，直到应用启动。上方按钮可在手机上完成同样的操作。',
+    autoStart: '杯子开机时启动 GlukosMugg', autoYes: '是', autoNo: '否',
+    autoOn: '杯子现在每次开机都会自动启动 GlukosMugg。', autoOff: '自动启动已关闭：重启后请用上方按钮启动 GlukosMugg。',
+    autoUnconfirmed: '杯子未确认自动启动。需要固件 142 或更高版本（Bubble 应用 → 杯子 → OTA）。',
     noMps: '此页面缺少安装信息。请在机器人聊天中使用 /settings 打开。',
     stSetup: '尚未登录', stLogin: '正在登录…', stOk: '正在显示血糖',
     stAuth: '登录信息或令牌被拒绝', stError: '无法连接数据来源',
@@ -231,6 +240,7 @@ for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.da
 const $ = (sel) => document.querySelector(sel);
 const connectBtn = $('#connect');
 const installBtn = $('#install');
+const autoSel = $('#autostart');
 const form = $('#form');
 const fields = $('#fields');
 const saveBtn = $('#save');
@@ -557,10 +567,53 @@ installBtn.onclick = async () => {
     if (code === 264) say(t('installRunning'), 'ok');
     else if ([260, 261, 262, 263, 265].includes(code)) say(t('installStarted'));
     else throw new Error(t('installRejected'));
+    // Let the mug start the app by itself after a power cut, unless that was switched off here.
+    if (autoSel.value === 'yes') await setAutoStart(device, true, true);
   } catch (error) {
     say(friendly(error), 'err');
   } finally {
     installBtn.disabled = false;
+  }
+};
+
+// ------------------------------------------------------------------ auto-start
+// Firmware 142 and later can start an installed MPS when the mug is switched on. The setting
+// covers every version of the MPS ID (empty version), so it survives the next update. The mug
+// cannot be asked for the current setting, so the page remembers what was last chosen here.
+const AUTO_KEY = 'glukosmugg.autostart';
+try { if (localStorage.getItem(AUTO_KEY) === 'no') autoSel.value = 'no'; } catch { /* private mode */ }
+
+async function setAutoStart(device, enable, quietWhenOk = false) {
+  try {
+    if (!mpsId) throw new Error(t('noMps'));
+    const response = await webapp.callDevice(device, {
+      method: 'talEnableMPSAutoStart',
+      params: { id: mpsId, version: '', enable },
+    });
+    const result = response?.result;
+    const value = result && typeof result === 'object'
+      ? result.value ?? result.return ?? result.result?.value ?? result.result
+      : result ?? response?.value;
+    const ok = value === true || value === 1 || value === 'true' || value === '1';
+    if (!ok) say(t('autoUnconfirmed'), 'err');
+    else if (!quietWhenOk) say(t(enable ? 'autoOn' : 'autoOff'), 'ok');
+    return ok;
+  } catch (error) {
+    say(friendly(error) || t('autoUnconfirmed'), 'err');
+    return false;
+  }
+}
+
+autoSel.onchange = async () => {
+  const enable = autoSel.value === 'yes';
+  try { localStorage.setItem(AUTO_KEY, autoSel.value); } catch { /* private mode */ }
+  autoSel.disabled = true;
+  try {
+    await setAutoStart(await findMug(), enable);
+  } catch (error) {
+    say(friendly(error), 'err');
+  } finally {
+    autoSel.disabled = false;
   }
 };
 

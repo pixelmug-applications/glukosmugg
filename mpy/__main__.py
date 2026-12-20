@@ -4,7 +4,11 @@
 # With weather switched on it also asks Open-Meteo every 30 minutes for the weather at a chosen
 # place, shown as one more short view between the graphs (weather.py). While there is a warm
 # drink in the mug, its temperature from the mug's own sensor is one more (drink.py); firmware
-# that cannot read the sensor yet gives 125 degrees, and then that view never shows.
+# before 142 cannot read the sensor and gives 125 degrees, and then that view never shows.
+#
+# On firmware 142 and later the bot or the settings page switches on auto-start, so the mug starts
+# this app by itself after a power cut. It may then start before Wi-Fi and the clock are up: the
+# first fetch simply fails and is retried with the usual back-off (feeds.RETRY_MS).
 #
 # Sources: Dexcom Share, LibreLinkUp or a Nightscout site (dexcom.py, libre.py, nightscout.py;
 # only the ones in use are imported). A person can also have a Nightscout site as a backup, asked
