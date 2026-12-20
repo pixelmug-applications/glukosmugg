@@ -191,8 +191,9 @@ has to run once, to post an **Open settings** button that carries the mug's bind
 the mug → OTA). `/installMPY` and the page's install button switch this on with the firmware's
 `talEnableMPSAutoStart` call, for every version of the MPS ID, so it survives the next update.
 `/autostartOff` in the bot, or **Start GlukosMugg when the mug is switched on: No** on the page,
-switches it off, and `/autostart` on again. The app may come up before Wi-Fi and the clock: the
-first fetch fails and is retried within half a minute.
+switches it off, and `/autostart` on again. The app may come up before Wi-Fi and the clock: until
+the first fetch works it shows **WAIT** in amber and tries again every 10 seconds; only after two
+minutes without a value does it say **ERROR** in red.
 
 On older firmware, or with auto-start off, the mug shows its clock: the installed MPS stays on the
 mug but does not start. Start it again in either of two ways; the stored copy starts and the saved

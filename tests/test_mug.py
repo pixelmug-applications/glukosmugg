@@ -229,6 +229,38 @@ class MugTest(unittest.TestCase):
         self.assertGreaterEqual(wait, 4 * MINUTE)          # never more often than every 4 min
         self.assertLessEqual(wait, 6 * MINUTE)
 
+    def test_just_switched_on_waits_for_wifi_before_saying_error(self):
+        import micropyxel
+        feeds = self.m["feeds_mod"]
+        self.login()
+        requests.handler = None                              # no network yet
+        words = []
+        for _ in range(feeds.START_TRIES):
+            self.m["fetch"]()
+            feed = self.m["feeds"][0]
+            self.assertEqual(feed.next_fetch - CLOCK["ticks"], feeds.START_RETRY_MS)
+            micropyxel.texts.clear()
+            self.m["draw"](None)
+            words.append(micropyxel.texts[-1][2])
+            CLOCK["ticks"] = feed.next_fetch
+        self.assertEqual(set(words[:-1]), {"WAIT"})        # amber while the mug may be joining Wi-Fi
+        self.assertEqual(words[-1], "ERROR")                # then red, after about two minutes
+        self.m["fetch"]()
+        self.assertEqual(self.m["feeds"][0].next_fetch - CLOCK["ticks"], feeds.RETRY_MS[0])  # normal back-off
+
+    def test_wait_ends_as_soon_as_wifi_is_up(self):
+        import micropyxel
+        self.login()
+        requests.handler = None
+        self.m["fetch"]()
+        CLOCK["ticks"] = self.m["feeds"][0].next_fetch
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["fetch"]()
+        micropyxel.texts.clear()
+        self.m["draw"](None)
+        self.assertNotIn("WAIT", [t[2] for t in micropyxel.texts])
+        self.assertEqual(self.m["read_state"]()["p"][0][2:4], ["ok", 130])
+
     def test_a_connected_phone_pauses_polling(self):
         self.login()
         requests.handler = dexcom_ok([120])

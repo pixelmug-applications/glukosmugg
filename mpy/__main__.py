@@ -7,8 +7,9 @@
 # before 142 cannot read the sensor and gives 125 degrees, and then that view never shows.
 #
 # On firmware 142 and later the bot or the settings page switches on auto-start, so the mug starts
-# this app by itself after a power cut. It may then start before Wi-Fi and the clock are up: the
-# first fetch simply fails and is retried with the usual back-off (feeds.RETRY_MS).
+# this app by itself after a power cut. It may then start before Wi-Fi and the clock are up: until
+# a first fetch works it shows WAIT (amber) and retries every 10 s for two minutes
+# (feeds.START_RETRY_MS) before it says ERROR and falls back to the usual back-off.
 #
 # Sources: Dexcom Share, LibreLinkUp or a Nightscout site (dexcom.py, libre.py, nightscout.py;
 # only the ones in use are imported). A person can also have a Nightscout site as a backup, asked
@@ -352,6 +353,8 @@ def draw(rt):
         graph.message("SETUP")
     elif feed.status == "auth":
         graph.message("LOGIN?", graph.RED)
+    elif feed.status == "error" and feeds_mod.starting(feed):
+        graph.message("WAIT")                 # just switched on: Wi-Fi may not be up yet
     elif feed.status == "error":
         graph.message("ERROR", graph.RED)
     else:
