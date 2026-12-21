@@ -20,6 +20,10 @@ most other CGM setups: xDrip+, Juggluco, AAPS, Loop, and bridges for Medtronic a
 
 *Mockups drawn from the mug's own code with made-up values (`python3 scripts/render_mockups.py`).*
 
+**One view slides into the next: the graph, the large number, a drink, the weather at dawn and the time in range:**
+
+![The views sliding from one to the next](docs/images/slide.gif)
+
 **On a real mug, tapping from the graph to the time in range and the weather:**
 
 ![GlukosMugg on a real PixelMug: the glucose graph with a face and 7.3, then time in range, then the weather](docs/images/mug.gif)
@@ -35,7 +39,9 @@ and the current value. The face's skin-coloured mouth shows where the value is (
 range, a straight mouth high, a frown low) and its eyes, blue, green or brown as you choose on
 the settings page, look up while glucose rises and down while it falls. Everything turns grey when the newest value is older than 16 minutes. Behind the face and number
 the graph shows through a dark panel; how much (40 % by default) is a setting on the settings page.
-The leftmost column is a light-grey bar that fills from the bottom up while the mug waits to
+The curve is a bright edge over a fill that fades out downward. One row is about 0.7 mmol/L, so the
+pixel above each bar glows by how far the value has come toward the next row.
+The leftmost column is a faint bar with a light tip that rises while the mug waits to
 fetch the next value, and starts empty again after each fetch. The two rightmost columns are a
 **forecast**: faint, near-black grey ghost bars with a light-grey top where glucose would be in
 10 and 20 minutes if it kept the slope of the last 20 minutes. They blink by turns, one column at a
@@ -55,7 +61,9 @@ the settings page (search for a town, or use the phone's location): an animated 
 shining rays, a moon with twinkling stars, drifting clouds, fog, drizzle, rain, snow or thunder,
 and the temperature in °C or °F. The mug asks [Open-Meteo](https://open-meteo.com) (free, no
 key or account) every 30 minutes, after any glucose fetch that is due and never while a phone is
-connected; the view leaves the cycle when it has had no answer for 3 hours.
+connected; the view leaves the cycle when it has had no answer for 3 hours. Behind the picture is a
+faint sky: blue by day, dark blue at night, grey under clouds, and a warm glow within 45 minutes of
+sunrise and sunset, which the mug works out from the place.
 
 With the **length of the day** switched on (it is off by default), the row under the time in range
 shows by turns the clock, how long the day is at the same place (`6h05`, with a small sun) and how
@@ -83,8 +91,8 @@ starts does not count. It needs the drink temperature, so firmware 142 or later.
 
 The display is animated: the face blinks and glances around, sleeps (closed eyes, a rising "z")
 when the value is old, and winks with a short sparkle when a new value brings glucose back into
-range. A new value slides the curve into place and grows the newest bar from the bottom; the bars
-shade from dark to bright, and the newest top point breathes slowly. Every 30 s the graph gives
+range. A new value slides the curve into place and grows the newest bar from the bottom; one view slides into the next over
+half a second, and the newest top point breathes slowly. Every 30 s the graph gives
 way for 4 s to a large number with a trend arrow and the time of day under it, or to the share of the graph's 6 hours spent
 low, in range and high. Nothing flashes or looks like an alarm: the mug has no alarms.
 
@@ -274,6 +282,7 @@ mpy/critter.py                the critter's walk, jumps, sled, wave and friend
 mpy/extras.py                 snow, hat, flowers and the humming notes
 mpy/newyear.py                the New Year countdown, the year and the fireworks (loaded only then)
 mpy/steep.py                  the tea timer's ring
+mpy/look.py                   the large digits, the slide between views, shaded pictures
 mpy/views.py                  large number with the time, time in range, night clock, letter
 mpy/mps.json                  MPS manifest (name, version)
 webapp/                       settings page (Vite), served from GitHub Pages

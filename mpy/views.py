@@ -45,7 +45,7 @@ def big(readings, stale, low, high, unit, when):
     width = g._text_width(txt, 2) + (7 if arrow else 0)
     x = g.GRAPH_X + (g.W - g.GRAPH_X - width) // 2
     if when is None:
-        g._text(x, 1, txt, col, 2, 3)
+        g._text(x, 3, txt, col, 2, 2)
         if arrow:
             g._glyph(x + width - 5, 5, arrow, face_col)
         return

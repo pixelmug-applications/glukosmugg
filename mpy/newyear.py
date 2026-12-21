@@ -179,11 +179,15 @@ def fireworks(frame, finale=False):
     _step(frame)
 
 
+GOLDS = [0x785C10, 0x8B6C14, 0x9F7C18, 0xB28D1D, 0xC69E21]
+
+
 def _glows():
-    """The year's gold by glow level 0 (dim) .. 6 (white): graph.py's shades of the high zone,
-    then gold and white."""
+    """The year's gold by glow level 0 (dim) .. 6 (white): five shades of its own after graph.py's
+    colours, then gold and white."""
     import graph as g
-    base = g.GRAD + 2 * g.GRAD_STEPS
+    base = 2 * g.SHADE
+    pyxel.set_palette(GOLDS, base)
     return (base, base + 1, base + 2, base + 3, base + 4, GOLD, WHITE)
 
 

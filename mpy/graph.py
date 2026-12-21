@@ -1,6 +1,6 @@
 # graph.py — the 32x16 glucose "VU meter": dark background, one bar per column (6 h of
 # readings in columns 1-31), and at the top a small face plus the current value. Column 0 is a
-# light-grey bar that fills from the bottom up until the mug next asks Dexcom for a value.
+# faint bar with a light tip that rises until the mug next asks Dexcom for a value.
 #
 # The face's mouth shows where the value is (a smile in range, a straight mouth high, a frown
 # low), drawn in skin colour; its eyes, blue, green or brown (a setting), look up while glucose
@@ -11,7 +11,9 @@
 #   - with a stale value it sleeps: closed eyes and a small grey "z" rising beside it
 #   - when a new value brings glucose back into range it winks, with a short sparkle
 #   - a new value slides the curve into place and the newest bar grows up from the bottom
-#   - bars shade from dark at the bottom to brighter under the top point
+#   - the curve is a bright edge over a fill that fades out downward. A row is about 0.7 mmol/L,
+#     so the pixel above each bar glows by how far the value has come toward the next row
+#   - one view slides into the next over half a second (look.py)
 #   - the newest top point breathes slowly
 #   - every 30 s the graph gives way for 4 s to a large number with a trend arrow and the time
 #     of day under it, and next time to the share of the graph's 6 hours that was in range
@@ -49,6 +51,7 @@ import critter
 import extras
 import clock
 import forecast
+import look
 import views
 
 W, H = 32, 16
@@ -72,9 +75,16 @@ FORECAST_W = 2          # the last two columns hold the forecast ...
 DATA_W = W - GRAPH_X - FORECAST_W   # ... and the 6 hours of readings the 29 before them
 
 ZONES = ("low", "inrange", "high")
-GRAD_STEPS = 5          # bar shades per zone, from the dim colour up to 60 % of the bright one
+FILL = (0.07, 0.13, 0.21, 0.31, 0.44)   # the fill, from the bottom up, as parts of the zone's colour
+GRAD_STEPS = len(FILL)
 GRAD = len(BASE)        # shade k of zone i is index GRAD + i * GRAD_STEPS + k
 PULSE = GRAD + len(ZONES) * GRAD_STEPS   # the newest top point; its colour changes every frame
+EDGES = (0.08, 0.2, 0.42, 0.7)           # the pixel above a bar: a fifth, two fifths ... of a row
+EDGE = PULSE + 1        # edge k of zone i is index EDGE + i * len(EDGES) + k
+TRACK = EDGE + len(ZONES) * len(EDGES)   # the countdown bar under its tip, and shadows in pictures
+TRACK_AMBER = TRACK + 1                  # the same while a backup source is used
+SKY = TRACK + 2         # four colours from the top down behind the weather, set by set_sky
+SKY_N = 4
 
 
 def _mix(a, b, t):
@@ -85,15 +95,12 @@ def _mix(a, b, t):
     return out
 
 
-def _gradient():
-    out = []
-    for dim, full in ((0x781818, 2), (0x186028, 4), (0x785C10, 6)):   # dark red, green, yellow
-        for k in range(GRAD_STEPS):
-            out.append(_mix(dim, BASE[full], 0.6 * k / (GRAD_STEPS - 1)))
-    return out
+def _gradient(parts):
+    return [_mix(BASE[BG], BASE[full], t) for full in (2, 4, 6) for t in parts]   # red, green, yellow
 
 
-PALETTE = BASE + _gradient() + [BASE[4]]
+PALETTE = (BASE + _gradient(FILL) + [BASE[4]] + _gradient(EDGES)
+           + [0x3C3C42, 0x5A3400] + [BASE[BG]] * SKY_N)
 
 FONT = {
     "0": ("111", "101", "101", "101", "111"),
@@ -185,6 +192,14 @@ def set_eyes(i):
             _apply_palette()
 
 
+def set_sky(cols):
+    """The four colours behind the weather, from the top down."""
+    if PALETTE[SKY:SKY + SKY_N] != cols:
+        for i in range(SKY_N):
+            PALETTE[SKY + i] = cols[i]
+        _apply_palette()
+
+
 def set_night_brightness(pct):
     """How bright the display is at night, 0-100 % (0 turns it dark)."""
     global _night_bright
@@ -254,6 +269,7 @@ def reset():
     _yawn_at, _night, _wake_at = 0, 0.0, -WAKE_F
     critter.reset()
     extras.reset()
+    look.reset()
     if _ny:
         _ny.reset()
 
@@ -382,10 +398,15 @@ def _full(z):
     return 2 if z == "low" else (6 if z == "high" else 4)
 
 
-def _row(v):
+def _height(v):
+    """How far up the display a value reaches, 0.0 (the bottom row) .. 15.0 (the top one)."""
     t = (v - Y_LO) / (Y_HI - Y_LO)
-    t = 0.0 if t < 0 else (1.0 if t > 1 else t)
-    return int(round((1 - t) * (H - 1)))
+    return (0.0 if t < 0 else (1.0 if t > 1 else t)) * (H - 1) + 0.0001
+
+
+def _row(v):
+    """The highest row a value fills; what is left over glows in the row above (_bars)."""
+    return H - 1 - int(_height(v))
 
 
 def _columns(values, cols):
@@ -507,6 +528,12 @@ def _text_width(s, sx=1):
 
 
 def _text(x, y, s, col, sx=1, sy=1):
+    if sx == 2 and sy == 2:
+        for ch in s:                                  # large: digits of their own, with round corners
+            g = look.BIG[ch]
+            _glyph(x, y, g, col)
+            x += len(g[0]) + 1
+        return
     for ch in s:
         g = FONT.get(ch)
         if g is None:
@@ -522,14 +549,17 @@ def fmt(mgdl, unit):
     return "%.1f" % (mgdl / MGDL_PER_MMOL)
 
 
-def countdown(progress, col=LIGHT):
-    """Column 0: light grey from the bottom up, empty right after a fetch and full just before
-    the next one (progress 0..1). None, while polling is paused, leaves the column empty."""
+def countdown(progress, backup=False):
+    """Column 0: a faint bar with a light tip, empty right after a fetch and full just before the
+    next one (progress 0..1); amber while a backup source is used. None, while polling is paused,
+    leaves the column empty."""
     if progress is None:
         return
     n = min(H, int(max(0.0, progress) * (H + 1)))
-    for i in range(n):
-        pyxel.pset(0, H - 1 - i, col)
+    for i in range(n - 1):
+        pyxel.pset(0, H - 1 - i, TRACK_AMBER if backup else TRACK)
+    if n:
+        pyxel.pset(0, H - n, AMBER if backup else LIGHT)
 
 
 # ---------------------------------------------------------------- frame logic
@@ -672,7 +702,8 @@ def _breathe(z, stale):
     pyxel.set_palette([_shaded(rgb, _see_through)], SHADE + PULSE)
 
 
-def _bars(cols, stale, low, high):
+def _bars(cols, stale, low, high, edge=True):
+    """The curve. edge: also the pixel above each bar (not while the tops are sand)."""
     n = len(cols)
     for c in range(n):
         v = cols[c]
@@ -681,7 +712,12 @@ def _bars(cols, stale, low, high):
         x = GRAPH_X + c
         top = _row(v)
         z = _zone(v, low, high)
-        base = GRAD + ZONES.index(z) * GRAD_STEPS
+        zi = ZONES.index(z)
+        base = GRAD + zi * GRAD_STEPS
+        up = _height(v)
+        k = int((up - int(up)) * (len(EDGES) + 1))
+        if edge and k and not (stale and c == n - 1):
+            pyxel.pset(x, top - 1, EDGE + zi * len(EDGES) + k - 1)
         span = H - 1 - top
         for y in range(top + 1, H):
             k = (H - 1 - y) * GRAD_STEPS // span      # 0 at the bottom, brighter upward
@@ -707,8 +743,8 @@ def _now(readings, stale, low, high, unit):
 
 def _draw_graph(readings, stale, low, high, unit, when):
     cols = _shown()
-    _bars(cols, stale, low, high)
     sand = _motion is not None and _motion.pouring()
+    _bars(cols, stale, low, high, not sand)
     txt, col, face_col, mood, direction = _now(readings, stale, low, high, unit)
     width = FACE_W + 2 + _text_width(txt)
     x = GRAPH_X + (W - GRAPH_X - width) // 2
@@ -777,14 +813,19 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
     _switch(who)
     _track(readings, stale, low, high)
     _moved()
+    v = view() if readings else "graph"
+    if _night_clock and when is not None and _night >= 0.5:
+        v = "night"
+    elif _motion is not None and _motion.pouring():
+        v = "graph"                                     # the sand pours out of the graph
+        look.reset()                                    # at once, without a slide
+    look.turn(_frame, v)
     pyxel.cls(BG)
     if party(when):
+        look.reset()
         return
-    countdown(progress, AMBER if backup else LIGHT)
-    v = view() if readings else "graph"
-    if _motion is not None and _motion.pouring():
-        v = "graph"                                     # the sand pours out of the graph
-    if _night_clock and when is not None and _night >= 0.5:
+    countdown(progress, backup)
+    if v == "night":
         pair = [(readings, stale)]
         if other is not None and who is not None:
             pair = [(readings, stale), other] if who[0] == 0 else [other, (readings, stale)]
@@ -809,6 +850,7 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
             views.letter(_who, 0)
     else:
         _draw_graph(readings, stale, low, high, unit, when)
+    look.slide(_frame)
     if _steep is not None:
         _steep.draw(_frame)
     if ny is not None and ny.rockets(_frame, when):
@@ -832,6 +874,7 @@ def _moved():
 
 def message(text, col=AMBER):
     """A short status word in the built-in font (SETUP, LOGIN, ERROR ...)."""
+    look.reset()
     pyxel.cls(BG)
     pyxel.text(max(0, (W - len(text) * 4) // 2), 5, text, col)
 

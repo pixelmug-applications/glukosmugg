@@ -23,6 +23,7 @@ sys.path.insert(0, MPY)
 import esp32  # noqa: E402  (stub)
 import micropyxel  # noqa: E402  (stub)
 import requests  # noqa: E402  (stub)
+import look  # noqa: E402
 import newyear  # noqa: E402
 
 MINUTE = 60000
@@ -83,6 +84,8 @@ class MugTest(unittest.TestCase):
         requests.calls.clear()
         requests.handler = None
         self.m = load_main()
+        self.addCleanup(setattr, look, "TURN_F", look.TURN_F)
+        look.TURN_F = 0                          # views change at once; the slide has its own tests
 
     def tearDown(self):
         os.chdir(self.cwd)
@@ -459,8 +462,8 @@ class MugTest(unittest.TestCase):
             with self.subTest(progress=progress):
                 graph.draw(readings, False, 70, 180, "mmol", progress)
                 col = self.column0()
-                self.assertEqual(col.count(graph.LIGHT), lit)
-                self.assertEqual(col[16 - lit:], [graph.LIGHT] * lit)     # bottom up
+                self.assertEqual(col[16 - lit:], ([graph.LIGHT] + [graph.TRACK] * (lit - 1))[:lit])   # bottom up
+                self.assertEqual(col[:16 - lit], [graph.BG] * (16 - lit))
                 self.assertNotIn(graph.LIGHT, micropyxel.frame[1:32])     # only column 0
 
     def test_countdown_follows_the_wait_for_the_next_fetch(self):
@@ -541,6 +544,78 @@ class MugTest(unittest.TestCase):
         self.assertEqual(graph.view(), "tir")
         bar = [micropyxel.frame[15 * 32 + x] for x in range(1, 32)]
         self.assertEqual((bar.count(graph.RED), bar.count(4), bar.count(6)), (3, 25, 3))
+
+    # ------------------------------------------------------------ the look
+    def test_the_pixel_above_a_bar_shows_what_is_left_over(self):
+        graph = self.m["graph"]
+        step = (graph.Y_HI - graph.Y_LO) / 15                     # one row, in mg/dL
+        for part, shade in ((0.0, None), (0.1, None), (0.25, 0), (0.45, 1), (0.65, 2), (0.9, 3)):
+            with self.subTest(part=part):
+                graph.reset()
+                v = graph.Y_LO + (4 + part) * step                # rows 11-15 are full
+                flat = [(NOW - (71 - i) * 5 * MINUTE, v) for i in range(72)]
+                self.frames(flat, 20)
+                column = [micropyxel.frame[y * 32 + 3] for y in range(16)]
+                self.assertEqual(column[11], 4)
+                self.assertEqual(column[10], graph.BG if shade is None else graph.EDGE + len(graph.EDGES) + shade)
+                self.assertEqual(column[9], graph.BG)
+        graph.reset()
+        for _ in range(20):
+            graph.draw(flat, True, 70, 180, "mmol")
+        newest = [micropyxel.frame[y * 32 + graph.DATA_W] for y in range(16)]
+        self.assertEqual(newest[10:12], [graph.BG, graph.GRAY])   # an old value: grey, no glow
+
+    def test_the_fill_is_darker_than_the_edge_and_fades_downward(self):
+        graph = self.m["graph"]
+        for zone in range(3):
+            green = [(c >> 16) + ((c >> 8) & 255) + (c & 255) for c in
+                     graph.PALETTE[graph.GRAD + zone * graph.GRAD_STEPS:graph.GRAD + (zone + 1) * graph.GRAD_STEPS]]
+            self.assertEqual(green, sorted(green))
+        self.assertLess(2 * len(graph.PALETTE) + len(newyear.GOLDS), 255)   # what the display holds
+
+    def test_a_large_text_is_as_wide_as_before_and_complete(self):
+        for ch, rows in look.BIG.items():
+            with self.subTest(ch=ch):
+                self.assertEqual(len(rows), 10)
+                self.assertEqual({len(r) for r in rows}, {2 * len(self.m["graph"].FONT[ch][0])})
+
+    def test_one_view_slides_into_the_next(self):
+        graph = self.m["graph"]
+        look.TURN_F = 5
+        readings = self.series(120)
+        self.frames(readings, 20)
+        before = list(micropyxel.frame)
+        graph.show("tir")
+        moved = []
+        for f in range(7):
+            graph.draw(readings, False, 70, 180, "mmol", 0.5)
+            shot = list(micropyxel.frame)
+            gone = [n for n in range(32) if all(shot[y * 32 + x] == before[y * 32 + x + n]
+                                                for y in range(16) for x in range(1, 32 - n))]
+            moved.append(gone[0])                                 # columns the graph has moved out
+            self.assertEqual(shot[8 * 32], graph.LIGHT)           # the countdown bar stays
+        self.assertEqual(moved, sorted(moved))
+        self.assertTrue(0 < moved[0] < 16, moved)
+        look.TURN_F = 0
+        graph.draw(readings, False, 70, 180, "mmol", 0.5)
+        self.assertEqual(shot, micropyxel.frame)                  # and then it is just the new view
+
+    def test_the_sky_follows_the_place_and_the_weather(self):
+        import weather
+        w = weather.Weather(59.33, 18.07)
+        day = self.m["clock"].days_from_civil(2026, 12, 22) * 86400
+        for hour, twilight in ((3, False), (7.7, True), (11, False), (13.8, True), (17, False)):   # UTC
+            with self.subTest(hour=hour):
+                CLOCK["now"] = day + hour * 3600
+                self.assertEqual(w.twilight(), twilight)
+        CLOCK["now"] = day + 12 * 3600
+        self.assertFalse(weather.Weather(78.2, 15.6).twilight())          # polar night
+        self.assertTrue(weather.Weather(-33.87, 151.21).twilight() is False)   # Sydney at 23
+        CLOCK["now"] = 1000
+        self.assertFalse(w.twilight())                            # no clock yet
+        self.assertIs(weather.sky("sun", True, True), weather.SKIES["dawn"])
+        self.assertIs(weather.sky("rain", True, True), weather.SKIES["grey"])
+        self.assertIs(weather.sky("snow", False, False), weather.SKIES["night"])
 
     # ------------------------------------------------------------ critter, sunglasses, night
     def test_critter_walks_along_the_curve_and_comes_back_later(self):
@@ -1061,7 +1136,7 @@ class MugTest(unittest.TestCase):
         self.assertEqual(self.m["read_state"]()["p"][0][5], 2)      # backup in use
         graph = self.m["graph"]
         graph.draw(feed.readings, False, 70, 180, "mmol", 1.0, backup=True)
-        self.assertEqual(micropyxel.frame[15 * 32], graph.AMBER)   # an amber countdown bar
+        self.assertEqual((micropyxel.frame[0], micropyxel.frame[15 * 32]), (graph.AMBER, graph.TRACK_AMBER))   # an amber countdown bar
         dex = dexcom_ok([150])
         requests.handler = lambda url, body: dex(url, body) if "dexcom" in url else ns(url, body)
         self.m["fetch"]()

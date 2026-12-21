@@ -28,4 +28,27 @@ for f in range(40):
     time.sleep_ms(10)
     graph.draw(r, False, 70, 180, "mmol", 0.5, 0.0, (20800, 600))
 assert not s.running()
+import drink  # noqa: E402
+import look  # noqa: E402
+import weather  # noqa: E402
+
+
+class Sensor:
+    def read(self):
+        return 60.0
+
+
+cup = drink.Drink(Sensor())
+cup.poll()
+sky = weather.Weather(59.33, 18.07)
+sky.temp = -6.0
+for code in (0, 2, 3, 45, 51, 61, 71, 95):
+    sky.code, sky.day = code, not sky.day
+    graph.set_weather(sky)
+    graph.set_drink(cup)
+    for view in ("big", "drink", "weather", "tir"):
+        graph.show(view)
+        for f in range(10):
+            graph.draw(r, False, 70, 180, "mmol", 0.5, 0.0, (20800, 600))
+        assert look._view == view
 print("micropython ok")

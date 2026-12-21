@@ -108,14 +108,14 @@ class Drink:
 
 
 # ---------------------------------------------------------------- the picture
-CUP = ("111111111..",
-       "11111111111",
-       "111111111.1",
-       "111111111.1",
-       "11111111111",
-       "111111111..",
-       ".1111111...",
-       "..11111....")
+CUP = ("lllllllll..",          # w white, l light, g grey, d dark: lit from the upper left
+       "lwllllllggg",
+       "lwlllllgg.g",
+       "lwlllllgg.d",
+       "lwllllggddd",
+       "lllllgggd..",
+       ".llllggd...",
+       "..gggdd....")
 CUP_X, CUP_Y = 1, 8
 WISPS = {"hot": (2, 5, 8), "warm": (3, 6), "cold": ()}   # steam columns, counted from CUP_X
 WAVE = (0, 0, 1, 1, 0, 0, -1, -1)                         # each wisp sways as it rises
@@ -131,12 +131,16 @@ def zone(temp):
 def draw(frame, temp, txt, clock=None):
     """The cup with steam and the temperature; clock: the time as '14:35' above it, or None."""
     import graph as g
+    import look
     import views
     z = zone(temp)
     col = {"hot": g.AMBER, "warm": g.MINT, "cold": g.BLUE}[z]
-    g._glyph(CUP_X, CUP_Y, CUP, g.LIGHT)
+    look.tones(CUP_X, CUP_Y, CUP, {"w": g.WHITE, "l": g.LIGHT, "g": g.GRAY, "d": g.TRACK})
     for x in range(CUP_X, CUP_X + 9):                  # the drink's surface
         g.pyxel.pset(x, CUP_Y, col)
+    glint = (frame // 2) % 24                          # a glint runs over a drink that is warm
+    if glint < 9 and z != "cold":
+        g.pyxel.pset(CUP_X + glint, CUP_Y, g.WHITE)
     for k, dx in enumerate(WISPS[z]):
         top = CUP_Y - 6 + (frame // 5 + 2 * k) % 3            # wisps grow and shrink by turns
         for y in range(top, CUP_Y - 1):

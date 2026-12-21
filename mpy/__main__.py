@@ -48,7 +48,7 @@ import graph
 import store
 
 APP_ID = "GlukosMugg"
-VERSION = "1.18.1"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
+VERSION = "1.19.0"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
 UNIX_2000 = 946684800
 SLEPT_MS = 60000     # the wall clock this far ahead of the app's own ticks: the mug has slept
 
