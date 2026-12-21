@@ -23,6 +23,7 @@ sys.path.insert(0, MPY)
 import esp32  # noqa: E402  (stub)
 import micropyxel  # noqa: E402  (stub)
 import requests  # noqa: E402  (stub)
+import newyear  # noqa: E402
 
 MINUTE = 60000
 NOW = 1796100000000           # a synced clock, epoch ms
@@ -753,6 +754,108 @@ class MugTest(unittest.TestCase):
         CLOCK["now"] += 30 * 60                                   # 00:35: night again
         self.assertEqual(self.m["night_level"](), 1.0)
 
+    CET = {"std": 60, "dst": 120, "rule": "eu"}
+
+    def midnight(self, seconds=0):
+        """CLOCK at 00:00 CET on 1 January 2027, plus seconds (negative: before)."""
+        CLOCK["now"] = self.m["clock"].days_from_civil(2027, 1, 1) * 86400 - 3600 + seconds
+
+    def test_the_last_ten_seconds_of_the_year_count_down(self):
+        self.login(tz=self.CET)
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        graph = self.m["graph"]
+        self.midnight(-11)
+        self.m["draw"](None)
+        self.assertIsNone(newyear.left)                            # 23:59:49: not yet
+        self.assertEqual(self.m["night_level"](), 0.0)            # but night mode steps aside
+        for left in range(10, 0, -1):
+            self.midnight(-left)
+            self.m["draw"](None)
+            self.assertEqual(newyear.left, left)
+            lit = sum(1 for c in micropyxel.frame if c != graph.BG)
+            self.assertGreater(lit, 25, left)                     # a digit as tall as the display
+            self.assertIn(newyear.EMBER, micropyxel.frame[15 * 32:])   # the fuse
+        self.midnight(0)
+        self.m["draw"](None)
+        self.assertIsNone(newyear.left)
+        self.assertEqual(set(micropyxel.frame), {graph.WHITE})    # midnight: a white flash
+
+    def test_the_new_year_fills_the_display_behind_fireworks(self):
+        graph, ny = self.m["graph"], newyear
+        readings = self.series(120)
+        gold = {graph.GRAD + 2 * graph.GRAD_STEPS + k for k in range(5)} | {ny.GOLD}
+        seen = set()
+        for f in range(200):
+            graph.draw(readings, False, 70, 180, "mmol", None, 0.0, self.at(2027, 1, 1, 0))
+            if f > ny.INTRO_F + 5:
+                seen.update(micropyxel.frame)
+        self.assertTrue(gold & seen)                              # the year in gold
+        self.assertTrue({graph.PINK, graph.MINT, graph.BLUE, graph.RED} & seen)   # bursts in front
+        self.assertEqual(graph.view(), "graph")
+        graph.reset()
+        graph.draw(readings, False, 70, 180, "mmol", None, 0.0, self.at(2027, 1, 1, ny.YEAR_MIN))
+        self.assertFalse(gold - {6} & set(micropyxel.frame))      # then the graph, with rockets over it
+        self.assertTrue(ny.rockets(graph._frame, self.at(2027, 1, 1, ny.YEAR_MIN)))
+
+    def test_the_version_matches_the_manifest_and_reaches_the_page(self):
+        with open(os.path.join(MPY, "mps.json")) as f:
+            self.assertEqual(self.m["VERSION"], json.load(f)["version"])
+        self.assertEqual(self.m["read_state"]()["v"], self.m["VERSION"])
+
+    def test_no_tuple_is_sliced_with_a_step(self):
+        import re
+        for name in os.listdir(MPY):
+            if name.endswith(".py"):
+                with open(os.path.join(MPY, name)) as f:
+                    for n, line in enumerate(f, 1):
+                        self.assertIsNone(re.search(r"\[[^\]]*:[^\]]*:[^\]]*\]", line.split("#")[0]),
+                                          "%s:%d: MicroPython cannot slice with a step" % (name, n))
+
+    @unittest.skipUnless(shutil.which("micropython"), "needs the MicroPython unix port")
+    def test_the_new_year_show_and_tea_timer_run_under_micropython(self):
+        import subprocess
+        out = subprocess.run(["micropython", os.path.join(HERE, "mp_smoke.py")],
+                             capture_output=True, text=True, timeout=120)
+        self.assertIn("micropython ok", out.stdout, out.stdout[-500:] + out.stderr[-500:])
+
+    def test_a_fault_in_the_new_year_show_never_stops_the_graph(self):
+        graph = self.m["graph"]
+        graph._ny = None
+        self.addCleanup(setattr, graph, "_ny", None)
+        real = newyear.party
+        newyear.party = lambda frame, when: 1 / 0
+        try:
+            graph.draw(self.series(120), False, 70, 180, "mmol", None, 0.0, self.at(2027, 1, 1, 0))
+        finally:
+            newyear.party = real
+        self.assertIs(graph._ny, False)                           # left out from now on ...
+        self.assertTrue(set(micropyxel.frame) & set(range(graph.GRAD, graph.PULSE + 1)))   # ... the bars are drawn
+        graph.demo(2027)                                          # and the try-out does nothing
+        self.assertIs(graph._ny, False)
+
+    def test_new_year_is_not_loaded_on_an_ordinary_day(self):
+        graph = self.m["graph"]
+        graph._ny = None
+        for when in (self.at(2026, 12, 31, 1438), self.at(2027, 1, 1, 20), None):
+            graph.draw(self.series(120), False, 70, 180, "mmol", None, 0.0, when)
+            graph.set_count(None)
+        self.assertIsNone(graph._ny)                              # memory stays free for the rest
+        graph.draw(self.series(120), False, 70, 180, "mmol", None, 0.0, self.at(2026, 12, 31, 1439))
+        self.assertIs(graph._ny, newyear)
+
+    def test_the_new_year_show_can_be_tried_out_now(self):
+        graph, ny = self.m["graph"], newyear
+        self.assertEqual(self.m["new_year"]({}, None), {"ok": True})
+        self.assertEqual(ny._demo[1], 2027)                    # the year after the mug's date
+        shown = []
+        for _ in range(ny.DEMO_F + 5):
+            self.m["draw"](None)                                  # no values yet: it shows anyway
+            shown.append(micropyxel.texts[:1] == [] and sum(1 for c in micropyxel.frame if c) > 20)
+        self.assertTrue(all(shown[:ny.COUNT_F + ny.YEAR_F - 1]))
+        self.assertIsNone(ny._demo)                            # and then it ends
+        self.assertEqual(micropyxel.texts[0][2], "SETUP")
+
     def test_humming_after_an_hour_in_range(self):
         graph, extras = self.m["graph"], self.m["graph"].extras
         for in_range_from, hums in ((60, False), (55, True)):   # index of the first in-range value
@@ -766,6 +869,10 @@ class MugTest(unittest.TestCase):
         graph, extras = self.m["graph"], self.m["graph"].extras
         self.assertEqual((extras.RED, extras.GREEN, extras.WHITE, extras.AMBER, extras.BLUE, extras.PINK, extras.MINT),
                          (graph.RED, 4, graph.WHITE, graph.AMBER, graph.BLUE, graph.PINK, graph.MINT))
+        ny = newyear
+        self.assertEqual((ny.RED, ny.GREEN, ny.WHITE, ny.AMBER, ny.BLUE, ny.PINK, ny.MINT, ny.GRAY, ny.LIGHT),
+                         (graph.RED, 4, graph.WHITE, graph.AMBER, graph.BLUE, graph.PINK, graph.MINT, graph.GRAY, graph.LIGHT))
+        self.assertEqual((ny.GOLD, ny.EMBER), (6, 7))             # the high zone's yellow and its dim brown
 
     # ------------------------------------------------------------ clock
     def test_time_under_the_large_number(self):
@@ -1005,7 +1112,8 @@ class MugTest(unittest.TestCase):
             {"src": "dexcom", "user": "another.long.name@example-mail.com", "pass": "y", "name": "W",
              "backup": {"url": "https://another-long-nightscout-name.example.org", "token": "z"}}],
             "unit": "mgdl", "low": 199, "high": 400, "seeThrough": 100, "night": False,
-            "nightStart": 1439, "nightEnd": 1439, "nightBright": 100})
+            "nightStart": 1439, "nightEnd": 1439, "nightBright": 100,
+            "weather": {"lat": -33.87, "lon": 151.21, "f": True}, "daylight": {}, "steep": 10})
         for feed in self.m["feeds"]:
             feed.status, feed.via_backup = "error", True
             feed.readings = [(NOW - 9999 * MINUTE, 399)]
@@ -1534,6 +1642,80 @@ class MugTest(unittest.TestCase):
             self.frames(readings, 6)
             seen.append(graph.view())
         self.assertEqual(seen, ["drink", "weather", "tir"])
+
+    def ring(self):
+        """How many of the display's edge pixels are mint (the tea timer's ring)."""
+        graph = self.m["graph"]
+        edge = {(x, 0) for x in range(32)} | {(x, 15) for x in range(32)} | {(0, y) for y in range(16)} | {(31, y) for y in range(16)}
+        return sum(1 for x, y in edge if micropyxel.frame[y * 32 + x] == graph.MINT)
+
+    def test_the_tea_timer_is_off_until_switched_on(self):
+        self.login()
+        self.assertNotIn("steep", self.saved())
+        self.assertIsNone(self.m["tea"])
+        self.send({"steep": 4})
+        self.assertEqual(self.saved()["steep"], 4)
+        self.assertEqual(self.m["read_state"]()["w"], 4 * 8)
+        self.send({"unit": "mgdl"})                               # other settings keep it on
+        self.assertEqual(self.m["tea"].ms, 4 * 60000)
+        self.send({"steep": 0})
+        self.assertNotIn("steep", self.saved())
+        self.assertIsNone(self.m["tea"])
+        for bad in (11, -1, "four"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self.send({"steep": bad})
+
+    def test_the_tea_timer_fills_a_ring_from_the_pour(self):
+        self.login(steep=4)
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        cup, temp = self.cup(21.0)
+        graph, tea = self.m["graph"], self.m["tea"]
+        self.pour(temp, [21.0, 21.0, 21.0])
+        for _ in range(20):
+            self.m["draw"](None)
+        self.assertFalse(tea.running())
+        self.pour(temp, [80.0, 80.0])                             # boiling water poured in
+        self.m["draw"](None)
+        self.assertTrue(tea.running())
+        self.assertEqual(graph.view(), "drink")                   # it shows the time left at once
+        self.assertEqual(tea.left(), "4:00")
+        CLOCK["ticks"] += 2 * 60000 - 5000                         # half-way
+        self.m["draw"](None)
+        self.assertTrue(40 <= self.ring() <= 50, self.ring())
+        CLOCK["ticks"] += 2 * 60000 + 5000
+        self.m["draw"](None)                                      # ready: the ring blinks ...
+        self.assertFalse(tea.running())
+        blinks = 0
+        for _ in range(30):
+            self.m["draw"](None)
+            blinks += self.ring() > 80
+        self.assertTrue(0 < blinks < 20)                          # ... for a while, by turns
+        self.assertEqual(graph.view(), "drink")                   # and the drink comes up
+        self.assertEqual(self.ring(), 0)
+
+    def test_the_tea_timer_needs_a_pour_and_stops_when_poured_out(self):
+        self.login(steep=3)
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        cup, temp = self.cup(70.0)                                # a drink already in the mug at start
+        tea = self.m["tea"]
+        self.pour(temp, [70.0, 70.0])
+        self.m["draw"](None)
+        self.assertFalse(tea.running())
+        self.pour(temp, [20.0, 20.0, 20.0, 75.0, 75.0])           # emptied, then filled again
+        self.m["draw"](None)
+        self.assertTrue(tea.running())
+        self.pour(temp, [20.0, 20.0, 20.0])                       # poured out
+        self.m["draw"](None)
+        self.assertFalse(tea.running())
+        self.pour(temp, [75.0, 75.0])
+        self.m["draw"](None)
+        self.assertTrue(tea.running())
+        self.m["mark"] = (NOW - 10 * MINUTE, CLOCK["ticks"])      # the mug slept
+        self.m["woke"]()
+        self.assertFalse(tea.running())
 
     def test_every_drink_temperature_draws(self):
         import drink

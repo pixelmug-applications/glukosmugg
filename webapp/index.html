@@ -122,6 +122,19 @@
         </label>
         <p class="hint" data-t="nightHint">At night the mug dims its display to this brightness. With the clock on it shows the time with the glucose value under it; with it off, the graph stays and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.</p>
 
+        <legend class="second" data-t="drinkSection">Tea and New Year</legend>
+        <label><span data-t="steep">Tea timer</span>
+          <select name="steep">
+            <option value="0" data-t="nightOff" selected>Off</option>
+            <option value="3">3 min</option>
+            <option value="4">4 min</option>
+            <option value="5">5 min</option>
+          </select>
+        </label>
+        <p class="hint" data-t="steepHint">When you pour a hot drink into the mug, a ring starts to fill around the edge of the display and the drink view shows the time left. When the tea is ready the ring blinks and the drink comes up. Nothing beeps. Needs mug firmware 142 or later.</p>
+        <button id="newyear" type="button" class="ghost" data-t="newYear">Try the New Year show</button>
+        <p class="hint" data-t="newYearHint">At midnight on New Year’s Eve the mug counts down the last ten seconds, then the new year fills the display behind fireworks. This button shows it now, for about a minute.</p>
+
         <legend class="second" data-t="weather">Weather and daylight</legend>
         <label><span data-t="weatherShow">Show the weather</span>
           <select name="weather">

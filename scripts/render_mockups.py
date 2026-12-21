@@ -249,6 +249,22 @@ def main():
         tiles.append(caption(mug(settle(steady)), name))
     sheet(tiles, 3, os.path.join(OUT, "eyes.png"))
 
+    # ---------------------------------------------------------------- New Year, animated
+    fresh()
+    graph.set_eyes(0)
+    graph.demo(2027)                         # the try-out: the countdown, then the new year
+    ny = graph._ny
+    frames = []
+    for f in range(ny.COUNT_F + 90):
+        graph.draw(steady, False, 70, 180, "mmol", 0.5, 0.0, None)
+        if f >= ny.COUNT_F - 3 * ny.FPS:     # from "3"
+            frames.append(mug(pixels()))
+    small = [fr.resize((fr.width * 2 // 5, fr.height * 2 // 5), Image.LANCZOS)
+             .quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE) for fr in frames]
+    path = os.path.join(OUT, "newyear.gif")
+    small[0].save(path, save_all=True, append_images=small[1:], duration=100, loop=0, optimize=True)
+    print("wrote", os.path.relpath(path, ROOT))
+
 
 if __name__ == "__main__":
     main()

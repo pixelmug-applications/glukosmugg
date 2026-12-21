@@ -1,7 +1,6 @@
-# extras.py — the calendar and the humming, drawn on top of the graph:
+# extras.py — the calendar and the humming, drawn on top of the graph (New Year is newyear.py):
 #   - in December a few snowflakes fall now and then and settle on the bars for a while
 #   - on Christmas Eve the face wears a red hat, on Midsummer Eve a crown of flowers
-#   - the first 20 minutes of the new year have fireworks (night mode steps aside for them)
 #   - after an hour in range the face now and then hums: small notes rise beside it
 # Kept apart from graph.py so each module compiles in less memory on the mug. The colour indices
 # are graph.py's palette (a test checks that they match).
@@ -22,8 +21,6 @@ TUNE_EVERY = (180 * FPS, 300 * FPS)   # the face hums every 3-5 min ...
 FIRST_TUNE = 10 * FPS                 # ... the first time 10 s after the hour in range
 NOTE_F = 24                           # a note rises for 2.4 s
 NOTE = (".11", ".1.", "11.", "11.")   # an eighth note
-BURST_COLOURS = (RED, AMBER, PINK, MINT, WHITE, BLUE, GREEN)
-DIRS = ((2, 0), (-2, 0), (0, 2), (0, -2), (1.4, 1.4), (-1.4, 1.4), (1.4, -1.4), (-1.4, -1.4))
 
 _seed = 4242
 _day = None           # cached (day, month, day of month, weekday)
@@ -31,8 +28,6 @@ _flakes = []          # [column, row] in graph columns
 _caps = {}            # graph column -> frame snow settled on it
 _flurry_at = FIRST_SNOW
 _flurry_until = 0
-_bursts = []          # [x, y, start frame, colour]
-_burst_at = 0
 _tune = -1000         # frame the latest tune began
 _tune_at = None       # frame of the next tune while humming
 
@@ -44,10 +39,9 @@ def _rand(n):
 
 
 def reset():
-    global _day, _flurry_at, _flurry_until, _burst_at, _tune, _tune_at
-    _day, _flurry_at, _flurry_until, _burst_at, _tune, _tune_at = None, FIRST_SNOW, 0, 0, -1000, None
+    global _day, _flurry_at, _flurry_until, _tune, _tune_at
+    _day, _flurry_at, _flurry_until, _tune, _tune_at = None, FIRST_SNOW, 0, -1000, None
     del _flakes[:]
-    del _bursts[:]
     _caps.clear()
 
 
@@ -70,10 +64,6 @@ def _date(when):
 
 def snowing(when):
     return when is not None and _date(when)[0] == 12
-
-
-def new_year(when):
-    return when is not None and clock.new_year(when[0], when[1])
 
 
 def snow(frame, tops, x0):
@@ -118,30 +108,6 @@ def dress(x, when):
         for i, col in enumerate((PINK, GREEN, AMBER, GREEN, WHITE, GREEN, PINK)):
             if x - 1 + i >= 0:
                 pyxel.pset(x - 1 + i, 0, col)
-
-
-def fireworks(frame):
-    """Rockets rise and burst all over the display; drawn on top of everything."""
-    global _burst_at
-    if frame >= _burst_at:
-        _bursts.append([3 + _rand(W - 6), 2 + _rand(7), frame,
-                        BURST_COLOURS[_rand(len(BURST_COLOURS))]])
-        _burst_at = frame + 5 + _rand(10)
-    for b in _bursts[:]:
-        x, y, start, col = b
-        age = frame - start
-        if age < 4:                                  # the rocket goes up
-            pyxel.pset(x, y + (4 - age) * 2, AMBER)
-            continue
-        r = (age - 4) / 4
-        if r > 2.5:
-            _bursts.remove(b)
-            continue
-        for dx, dy in DIRS:
-            if r < 2 or (frame + int(dx)) % 2:       # the sparks fade out
-                px, py = int(x + dx * r + 0.5), int(y + dy * r + 0.5)
-                if 0 <= px < W and 0 <= py < H:
-                    pyxel.pset(px, py, col)
 
 
 def notes(frame, x, hum):

@@ -25,7 +25,8 @@
 #     in the morning it wakes with a big yawn and a few rays of sun; with the night clock on
 #     (a setting) the night shows a dimmed clock with the glucose value under it instead
 #   - after an hour in range it hums now and then; snow in December, a hat on Christmas Eve,
-#     flowers on Midsummer Eve and fireworks at New Year (extras.py)
+#     flowers on Midsummer Eve (extras.py); at New Year a countdown, the new year behind fireworks
+#     and rockets over the graph until 00:20 (newyear.py)
 #   - the two rightmost columns are a forecast, in greys so it never looks measured: faint
 #     ghost bars with a light-grey top where the slope of the last 20 minutes leads in 10 and
 #     20 minutes, blinking by turns (forecast.py)
@@ -46,6 +47,7 @@ import micropyxel as pyxel
 
 import critter
 import extras
+import clock
 import forecast
 import views
 
@@ -227,6 +229,8 @@ _light = None           # a sun.Light while the length of the day is switched on
 _motion = None          # a motion.Motion while the mug has a motion sensor
 _tapped = None          # the view the latest tap showed
 _slots = {}             # person index -> (_newest, _zone_prev, _hum) while the other is shown
+_steep = None           # a steep.Steep while the tea timer runs, else None
+_ny = None              # newyear.py once it has been needed; False after it failed
 _seed = 12345
 
 
@@ -250,6 +254,8 @@ def reset():
     _yawn_at, _night, _wake_at = 0, 0.0, -WAKE_F
     critter.reset()
     extras.reset()
+    if _ny:
+        _ny.reset()
 
 
 def set_night_clock(on):
@@ -279,6 +285,71 @@ def set_light(s):
     """The time in range also shows the length of the day while s (sun.Light) is not None."""
     global _light
     _light = s
+
+
+def _newyear(when, need=False):
+    """newyear.py, imported the first time it has something to do: in the last minute of the
+    year, the first 20 minutes of the new one, or for the try-out (need). It is not loaded at
+    start-up, to leave memory for the rest. None if it is not wanted yet or does not fit."""
+    global _ny
+    if _ny is False:
+        return None                                    # it failed once: no show until a restart
+    if _ny is None:
+        if not need and (when is None or not (clock.eve(when[0], when[1])
+                                              or clock.new_year(when[0], when[1]))):
+            return None
+        try:
+            import gc
+            gc.collect()
+            import newyear
+            _ny = newyear
+        except Exception as e:                         # no memory to compile it, or a fault
+            _ny_failed(e)
+            return None
+    return _ny
+
+
+def _ny_failed(e):
+    """A fault in the New Year show must never stop the glucose graph: leave the show out."""
+    global _ny
+    print("new year off:", repr(e)[:60])
+    _ny = False
+
+
+def set_count(left):
+    """Seconds left of the year during its last ten seconds (10 .. 1), else None."""
+    m = _newyear(None, bool(left))
+    if m is not None:
+        m.left = left
+
+
+def demo(year):
+    """Try out the New Year show now (newyear.py)."""
+    m = _newyear(None, True)
+    if m is not None:
+        m.demo(_frame, year)
+
+
+def party(when, own=False):
+    """The countdown or the new year filling the display, when it is time (or tried out): draws
+    them and returns True. own: called instead of draw() (no values yet), so it counts the frame."""
+    global _frame
+    if own:
+        _frame += 1
+    m = _newyear(when)
+    if m is None:
+        return False
+    try:
+        return m.party(_frame, when)
+    except Exception as e:
+        _ny_failed(e)
+        return False
+
+
+def set_steep(s):
+    """The tea timer's ring around the display while s (steep.Steep) runs."""
+    global _steep
+    _steep = s
 
 
 def set_friend(on):
@@ -696,6 +767,9 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
     Call once per frame; draws into the frame and the main loop puts it on the screen."""
     global _frame, _night, _wake_at
     _frame += 1
+    ny = _newyear(when)
+    if ny is not None and ny.trying(_frame):
+        night = 0.0                                     # the try-out is always bright
     if _night >= 0.5 > night:
         _wake_at = _frame                               # good morning
     _night = night
@@ -704,6 +778,8 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
     _track(readings, stale, low, high)
     _moved()
     pyxel.cls(BG)
+    if party(when):
+        return
     countdown(progress, AMBER if backup else LIGHT)
     v = view() if readings else "graph"
     if _motion is not None and _motion.pouring():
@@ -720,7 +796,8 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
     elif v == "weather":
         _weather.draw(_frame, None if when is None else views.hhmm(when))
     elif v == "drink":
-        _drink.draw(_frame, None if when is None else views.hhmm(when))
+        _drink.draw(_frame, _steep.left() if _steep is not None and _steep.running()
+                    else None if when is None else views.hhmm(when))
     elif v == "tir":
         row = None
         if _light is not None and when is not None:
@@ -732,8 +809,13 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
             views.letter(_who, 0)
     else:
         _draw_graph(readings, stale, low, high, unit, when)
-    if extras.new_year(when):
-        extras.fireworks(_frame)
+    if _steep is not None:
+        _steep.draw(_frame)
+    if ny is not None and ny.rockets(_frame, when):
+        try:
+            ny.fireworks(_frame)
+        except Exception as e:
+            _ny_failed(e)
 
 
 def _moved():
