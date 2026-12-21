@@ -1,7 +1,7 @@
 {
   "name": "glukosmugg",
-  "version": "1.15.1",
-  "description": "Glucose graph from Dexcom Share, LibreLinkUp or Nightscout, fetched and drawn on the PixelMug S1, with the weather, the drink's temperature, taps and pouring sand; logins set over Bluetooth; starts by itself when the mug is switched on",
+  "version": "1.17.0",
+  "description": "Glucose graph from Dexcom Share, LibreLinkUp or Nightscout, drawn on the PixelMug S1 itself, with weather, drink temperature, day length, taps and pouring sand; logins set over Bluetooth; starts by itself at power-on",
   "dependencies": [
     {
       "name": "micropyxel",
@@ -16,5 +16,5 @@
       "version": ">=1.0.0"
     }
   ],
-  "date": "2026-12-20"
+  "date": "2026-12-21"
 }

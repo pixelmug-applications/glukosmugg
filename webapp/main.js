@@ -74,13 +74,15 @@ const TEXT = {
     night: 'Night mode', nightOn: 'On', nightOff: 'Off', nightFrom: 'Night from', nightTo: 'Until',
     nightBright: 'Brightness at night', nightDark: '0 % (dark)', nightClock: 'Clock at night',
     nightHint: 'At night the mug dims its display to this brightness. With the clock on it shows the time with the glucose value under it; with it off, the graph stays and the face moves slower and yawns now and then. It uses this phone’s time zone, sent when you save.',
-    weather: 'Weather', weatherShow: 'Show the weather', find: 'Find', here: 'Use this phone’s location',
+    weather: 'Weather and daylight', weatherShow: 'Show the weather', find: 'Find', here: 'Use this phone’s location',
     tempUnit: 'Temperature in', placeHolder: 'Town or place', hereName: 'This phone’s location',
     weatherHint: 'Every third short view between the graphs shows the weather at the place you choose: sun, moon, clouds, fog, rain, snow or thunder, animated, with the temperature.',
+    daylight: 'Length of the day',
+    daylightHint: 'Under the time in range the mug then shows, by turns, the clock, how long the day is where you are and how much longer (+) or shorter (-) it is than yesterday, in minutes and seconds.',
     placeNone: 'No place found. Try another spelling or a nearby town.', placeFailed: 'The place search did not answer. Check the internet connection and try again.',
-    hereFailed: 'The location could not be read. Search for the place instead.', needPlace: 'Choose a place for the weather: search, or use this phone’s location.',
+    hereFailed: 'The location could not be read. Search for the place instead.', needPlace: 'Choose a place for the weather and the length of the day: search, or use this phone’s location.',
     placeKept: 'The mug keeps the place it has.', placeChosen: 'Place',
-    safety6: 'With weather on, the mug asks Open-Meteo (open-meteo.com) every 30 minutes for the weather at the chosen place, rounded to about 1 km; nothing else is sent. The place search sends what you type to Open-Meteo. Weather data by Open-Meteo.com, CC BY 4.0.',
+    safety6: 'With weather on, the mug asks Open-Meteo (open-meteo.com) every 30 minutes for the weather at the chosen place, rounded to about 1 km; nothing else is sent. The length of the day is worked out on the mug and asks no one. The place search sends what you type to Open-Meteo. Weather data by Open-Meteo.com, CC BY 4.0.',
   },
   sv: {
     eyebrow: 'GLUKOSMUGG', title: 'Inställningar', mug: 'Mugg', notConnected: 'Inte ansluten',
@@ -143,13 +145,15 @@ const TEXT = {
     night: 'Nattläge', nightOn: 'På', nightOff: 'Av', nightFrom: 'Natt från', nightTo: 'Till',
     nightBright: 'Ljusstyrka på natten', nightDark: '0 % (mörk)', nightClock: 'Klocka på natten',
     nightHint: 'På natten dämpar muggen displayen till den här ljusstyrkan. Med klockan på visar den tiden med glukosvärdet under; med den av står grafen kvar och ansiktet rör sig långsammare och gäspar ibland. Den använder telefonens tidszon, som skickas när du sparar.',
-    weather: 'Väder', weatherShow: 'Visa vädret', find: 'Sök', here: 'Använd telefonens position',
+    weather: 'Väder och dagsljus', weatherShow: 'Visa vädret', find: 'Sök', here: 'Använd telefonens position',
     tempUnit: 'Temperatur i', placeHolder: 'Ort eller plats', hereName: 'Telefonens position',
     weatherHint: 'Var tredje korta vy mellan graferna visar vädret på platsen du väljer: sol, måne, moln, dimma, regn, snö eller åska, animerat, med temperaturen.',
+    daylight: 'Dagens längd',
+    daylightHint: 'Under tiden i målområdet visar muggen då i tur och ordning klockan, hur lång dagen är där du är och hur mycket längre (+) eller kortare (-) den är än i går, i minuter och sekunder.',
     placeNone: 'Ingen plats hittades. Prova en annan stavning eller en ort i närheten.', placeFailed: 'Platssökningen svarade inte. Kontrollera internetanslutningen och försök igen.',
-    hereFailed: 'Positionen gick inte att läsa. Sök efter platsen i stället.', needPlace: 'Välj en plats för vädret: sök, eller använd telefonens position.',
+    hereFailed: 'Positionen gick inte att läsa. Sök efter platsen i stället.', needPlace: 'Välj en plats för vädret och dagens längd: sök, eller använd telefonens position.',
     placeKept: 'Muggen behåller platsen den har.', placeChosen: 'Plats',
-    safety6: 'Med vädret på frågar muggen Open-Meteo (open-meteo.com) var 30:e minut efter vädret på den valda platsen, avrundad till ungefär 1 km; inget annat skickas. Platssökningen skickar det du skriver till Open-Meteo. Väderdata från Open-Meteo.com, CC BY 4.0.',
+    safety6: 'Med vädret på frågar muggen Open-Meteo (open-meteo.com) var 30:e minut efter vädret på den valda platsen, avrundad till ungefär 1 km; inget annat skickas. Dagens längd räknas ut på muggen, utan att fråga någon. Platssökningen skickar det du skriver till Open-Meteo. Väderdata från Open-Meteo.com, CC BY 4.0.',
   },
   zh: {
     eyebrow: 'GLUKOSMUGG', title: '设置', mug: '杯子', notConnected: '未连接',
@@ -212,13 +216,15 @@ const TEXT = {
     night: '夜间模式', nightOn: '开启', nightOff: '关闭', nightFrom: '夜间开始', nightTo: '结束',
     nightBright: '夜间亮度', nightDark: '0%（熄屏）', nightClock: '夜间时钟',
     nightHint: '夜间杯子会把屏幕调到此亮度。开启时钟时显示时间，下方是血糖值；关闭时保留曲线，表情动作变慢并偶尔打哈欠。使用本手机的时区，保存时发送。',
-    weather: '天气', weatherShow: '显示天气', find: '搜索', here: '使用本手机的位置',
+    weather: '天气与日照', weatherShow: '显示天气', find: '搜索', here: '使用本手机的位置',
     tempUnit: '温度单位', placeHolder: '城镇或地点', hereName: '本手机的位置',
     weatherHint: '曲线之间的短暂画面每三次中有一次显示所选地点的天气：晴、月亮、云、雾、雨、雪或雷暴的动画，并显示温度。',
+    daylight: '白昼时长',
+    daylightHint: '开启后，在范围内时间的下方会轮流显示时间、您所在地的白昼时长，以及比昨天长（+）或短（-）多少（分和秒）。',
     placeNone: '未找到地点。请换一种拼写或附近的城镇。', placeFailed: '地点搜索没有响应。请检查网络连接后重试。',
-    hereFailed: '无法读取位置。请改为搜索地点。', needPlace: '请为天气选择地点：搜索，或使用本手机的位置。',
+    hereFailed: '无法读取位置。请改为搜索地点。', needPlace: '请为天气和白昼时长选择地点：搜索，或使用本手机的位置。',
     placeKept: '杯子保留现有的地点。', placeChosen: '地点',
-    safety6: '开启天气后，杯子每 30 分钟向 Open-Meteo（open-meteo.com）查询所选地点的天气，地点精确到约 1 公里；不发送其他任何信息。地点搜索会把您输入的内容发送给 Open-Meteo。天气数据来自 Open-Meteo.com，CC BY 4.0。',
+    safety6: '开启天气后，杯子每 30 分钟向 Open-Meteo（open-meteo.com）查询所选地点的天气，地点精确到约 1 公里；不发送其他任何信息。白昼时长由杯子自行计算，不查询任何服务。地点搜索会把您输入的内容发送给 Open-Meteo。天气数据来自 Open-Meteo.com，CC BY 4.0。',
   },
 };
 // Bubble tells the page its UI language through the JeeWeb bridge; fall back to the phone's.
@@ -286,7 +292,7 @@ function layout() {
 form.addEventListener('change', layout);
 layout();
 
-// ------------------------------------------------------------------ weather place
+// ------------------------------------------------------------------ the place, for the weather and the daylight
 // Only latitude and longitude, rounded to 2 decimals (about 1 km), go to the mug. The place's
 // name stays on this phone, so the page can show it next time.
 const PLACE_KEY = 'glukosmugg.place';
@@ -299,14 +305,17 @@ const round2 = (x) => Math.round(Number(x) * 100) / 100;
 function savedPlace() {
   try { return JSON.parse(localStorage.getItem(PLACE_KEY) || 'null'); } catch { return null; }
 }
+const hasPlace = () => Boolean(current?.w);      // the mug has a place stored
 function showPlace() {
-  const on = form.elements.weather.value === 'on';
-  weatherFields.hidden = !on;
-  const p = place || (current?.w ? savedPlace() : null);
-  placeLine.textContent = p ? `${t('placeChosen')}: ${p.name}` : current?.w ? t('placeKept') : '';
+  const weather = form.elements.weather.value === 'on';
+  $('#temp-unit').hidden = !weather;
+  weatherFields.hidden = !weather && form.elements.daylight.value !== 'on';
+  const p = place || (hasPlace() ? savedPlace() : null);
+  placeLine.textContent = p ? `${t('placeChosen')}: ${p.name}` : hasPlace() ? t('placeKept') : '';
 }
 form.elements.place.placeholder = t('placeHolder');
 form.elements.weather.addEventListener('change', showPlace);
+form.elements.daylight.addEventListener('change', showPlace);
 function choose(p) {
   place = { lat: round2(p.lat), lon: round2(p.lon), name: p.name };
   showPlace();
@@ -426,8 +435,9 @@ function render(state) {
     form.elements.nightEnd.value = hhmm(nightEnd);
     form.elements.nightBright.value = String(Math.round(nightBright / 10) * 10);
     form.elements.nightClock.value = nightClock ? 'on' : 'off';
-    form.elements.weather.value = state.w ? 'on' : 'off';          // 0 off, 1 on in °C, 2 in °F
-    form.elements.tempUnit.value = state.w === 2 ? 'f' : 'c';
+    form.elements.weather.value = state.w & 3 ? 'on' : 'off';      // 0 off, 1 on in °C, 2 in °F, + 4 daylight
+    form.elements.daylight.value = state.w & 4 ? 'on' : 'off';
+    form.elements.tempUnit.value = (state.w & 3) === 2 ? 'f' : 'c';
     showPlace();
     form.dataset.filled = '1';
   }
@@ -704,14 +714,12 @@ form.onsubmit = async (event) => {
   const nightBright = Number(data.get('nightBright'));
   const nightClock = data.get('nightClock') !== 'off';
   const eyes = Number(data.get('eyes'));
-  let weather = null;
-  if (data.get('weather') === 'on') {
-    if (!place && !current?.w) return say(t('needPlace'), 'err');
-    weather = { f: data.get('tempUnit') === 'f' };
-    if (place) Object.assign(weather, { lat: place.lat, lon: place.lon });
-  }
+  const at = place ? { lat: place.lat, lon: place.lon } : {};      // without it the mug keeps its place
+  const weather = data.get('weather') === 'on' ? { f: data.get('tempUnit') === 'f', ...at } : null;
+  const daylight = data.get('daylight') === 'on' ? { ...at } : null;
+  if ((weather || daylight) && !place && !hasPlace()) return say(t('needPlace'), 'err');
   const settings = {
-    people, unit, low, high, seeThrough, night, nightStart, nightEnd, nightBright, nightClock, eyes, tz: timeZone(), weather,
+    people, unit, low, high, seeThrough, night, nightStart, nightEnd, nightBright, nightClock, eyes, tz: timeZone(), weather, daylight,
   };
 
   saveBtn.disabled = true;
@@ -720,7 +728,7 @@ form.onsubmit = async (event) => {
   try {
     await client.setConfig('settings', settings);
     clearSecrets();
-    if (weather && place) {
+    if ((weather || daylight) && place) {
       try { localStorage.setItem(PLACE_KEY, JSON.stringify(place)); } catch { /* private mode */ }
       place = null;
     }

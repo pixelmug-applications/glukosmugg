@@ -17,6 +17,7 @@ URL = ("https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f"
 TIMEOUT = 15
 EVERY_MS = 30 * 60000          # ask every 30 minutes ...
 RETRY_MS = 5 * 60000           # ... or 5 minutes after a failure
+WAKE_MS = 30000       # after a sleep, wait this long before asking
 FRESH_MS = 3 * 3600000         # older weather is not shown at all
 
 # The picture's kind, from the WMO weather code Open-Meteo gives.
@@ -51,6 +52,17 @@ class Weather:
 
     def due(self):
         return self.next_fetch is None or time.ticks_diff(time.ticks_ms(), self.next_fetch) >= 0
+
+    def woke(self, slept):
+        """The mug has slept this many ms, while the ticks stood still: count them in. A due answer
+        is asked for after WAKE_MS, when Wi-Fi is back and the glucose has been asked for."""
+        now = time.ticks_ms()
+        if self.got_at is not None:
+            age = time.ticks_diff(now, self.got_at) + slept
+            self.got_at = None if age >= FRESH_MS else time.ticks_add(now, -age)
+        if self.next_fetch is not None:
+            left = time.ticks_diff(self.next_fetch, now) - slept
+            self.next_fetch = time.ticks_add(now, max(WAKE_MS, left))
 
     def fetch(self):
         """Ask Open-Meteo once; on failure try again in 5 minutes. Never raises."""

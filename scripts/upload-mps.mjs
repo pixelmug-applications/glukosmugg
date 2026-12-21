@@ -34,6 +34,8 @@ async function main() {
   const meta = JSON.parse(await readFile(join(mpyRoot, 'mps.json'), 'utf8'));
   if (!NAME_RE.test(meta.name || '')) throw new Error('mps.json name must match [a-z0-9._-]+');
   if (!SEMVER_RE.test(meta.version || '')) throw new Error('mps.json version must be semver');
+  // 258 characters gave only "系统错误" (system error) from the server; 235 worked
+  if ((meta.description || '').length > 240) throw new Error(`mps.json description is ${meta.description.length} characters; keep it to 240. Nothing was uploaded.`);
   if (!meta.date) {
     meta.date = new Date().toISOString().slice(0, 10);
     await writeFile(join(mpyRoot, 'mps.json'), JSON.stringify(meta, null, 2) + '\n');

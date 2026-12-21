@@ -6,10 +6,17 @@
 # drink in the mug, its temperature from the mug's own sensor is one more (drink.py); firmware
 # before 142 cannot read the sensor and gives 125 degrees, and then that view never shows.
 #
+# The length of the day under the time in range is off until switched on; the mug works it out by
+# itself from the chosen place (sun.py).
+#
 # On firmware 142 and later the bot or the settings page switches on auto-start, so the mug starts
 # this app by itself after a power cut. It may then start before Wi-Fi and the clock are up: until
 # a first fetch works it shows WAIT (amber) and retries every 10 s for two minutes
 # (feeds.START_RETRY_MS) before it says ERROR and falls back to the usual back-off.
+#
+# While the screen is off (the power button) the firmware pauses this app, its ticks and Wi-Fi, but
+# the wall clock moves on (or is set again once Wi-Fi is back). woke() sees that jump and then asks
+# for a new value at once instead of waiting out the paused countdown.
 #
 # Sources: Dexcom Share, LibreLinkUp or a Nightscout site (dexcom.py, libre.py, nightscout.py;
 # only the ones in use are imported). A person can also have a Nightscout site as a backup, asked
@@ -38,6 +45,7 @@ import store
 
 APP_ID = "GlukosMugg"
 UNIX_2000 = 946684800
+SLEPT_MS = 60000     # the wall clock this far ahead of the app's own ticks: the mug has slept
 
 ble = BleAppService(APP_ID)
 
@@ -45,10 +53,12 @@ ble = BleAppService(APP_ID)
 settings = None      # dict with people, unit, low, high (mg/dL) and the display settings
 feeds = []           # one Feed per person
 sky = None           # weather.Weather while weather is switched on
+light = None         # sun.Light while the length of the day is switched on
 cup = None           # drink.Drink while the firmware has the temp module
 shown = 0            # the person on the display
 last_view = "graph"
 connected = False
+mark = None          # (epoch ms, ticks_ms) at the previous frame, to notice a sleep
 days = {}            # local day -> [readings, in range], today and yesterday, for the critter's friend
 counted = 0          # epoch ms of the newest reading counted in days
 GOOD_DAY = 0.7       # a good day: at least 70 % of yesterday's readings in range ...
@@ -82,7 +92,7 @@ def save_settings(value):
 
 
 def use_settings(value):
-    global settings, feeds, shown, sky
+    global settings, feeds, shown, sky, light
     settings = value
     graph.set_eyes((value or {}).get("eyes", 0))
     graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
@@ -94,6 +104,11 @@ def use_settings(value):
     if w:
         import weather
         sky = weather.Weather(w["lat"], w["lon"], w.get("f", False))
+    d = (value or {}).get("daylight")
+    light = None
+    if d:
+        import sun
+        light = sun.Light(d["lat"], d["lon"])
     if cup is not None:
         cup.fahrenheit = bool(w and w.get("f", False))      # follows the weather's unit
     shown = 0
@@ -122,17 +137,20 @@ def forget(params, context):
 def age_minutes(feed):
     """Minutes since the person's newest reading, or None without readings.
 
-    With a synced clock this is the reading's own age. Without one (for example right after a
-    power cut, before the clock is set) it falls back to the time since the last successful
-    fetch, counted with the mug's own timer, so old values still turn grey when fetches fail."""
+    With a synced clock this is the reading's own age, but never less than the time since the last
+    successful fetch, counted with the mug's own timer: a clock that is behind must not make an old
+    value look new. Without a synced clock (for example right after a power cut) that time is all
+    there is, so old values still turn grey when fetches fail."""
     if not feed.readings:
         return None
+    since = None
+    if feed.last_ok is not None:
+        since = time.ticks_diff(time.ticks_ms(), feed.last_ok) / 60000
     now = now_ms()
-    if now is not None:
-        return (now - feed.readings[-1][0]) / 60000
-    if feed.last_ok is None:
-        return None
-    return time.ticks_diff(time.ticks_ms(), feed.last_ok) / 60000
+    if now is None:
+        return since
+    age = (now - feed.readings[-1][0]) / 60000
+    return age if since is None else max(age, since)
 
 
 def today():
@@ -190,7 +208,7 @@ def read_state():
     """The state the settings page shows. Keep it small (STATE_MAX): only what the page uses,
     each person packed as a list (_person_state), night mode as [on, start, end, brightness,
     clock] with 1/0 for on/off, "s" the see-through percent, "e" the eyes (0 blue, 1 green, 2 brown),
-    weather as 0 off / 1 on in C / 2 on in F. Never a password or token."""
+    weather as 0 off / 1 on in C / 2 on in F, plus 4 with the length of the day on. Never a password or token."""
     s = settings or {}
     return {
         "p": [_person_state(f) for f in feeds],
@@ -202,7 +220,7 @@ def read_state():
         "night": [int(s.get("night", True)), s.get("nightStart", clock.NIGHT_START),
                   s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT),
                   int(s.get("nightClock", True))],
-        "w": 0 if sky is None else (2 if sky.fahrenheit else 1),
+        "w": (0 if sky is None else (2 if sky.fahrenheit else 1)) + (0 if light is None else 4),
     }
 
 
@@ -302,7 +320,28 @@ def pick():
 
 
 # ---------------------------------------------------------------- loop
+def woke():
+    """Call once per frame. When the wall clock has run on without the app's ticks, the mug has
+    slept: ask for new values soon, and let the weather and the drink start afresh."""
+    global mark
+    now, ticks = now_ms(), time.ticks_ms()
+    before, mark = mark, None if now is None else (now, ticks)
+    if before is None or now is None:
+        return
+    slept = now - before[0] - time.ticks_diff(ticks, before[1])
+    if slept < SLEPT_MS:
+        return
+    print("slept", slept // 60000, "min")
+    for feed in feeds:
+        feeds_mod.woke(feed, now)
+    if sky is not None:
+        sky.woke(slept)
+    if cup is not None:
+        cup.woke()
+
+
 def update(rt):
+    woke()
     ble.poll()
     ble.process_pending_config(max_items=1)
     i = due()
@@ -333,8 +372,9 @@ def start_cup():
 def draw(rt):
     graph.set_weather(sky if sky is not None and sky.fresh() else None)
     graph.set_drink(cup if cup is not None and cup.warm else None)
-    if cup is not None and cup.take_cooled():
-        graph.show("drink")                   # once, when the drink has gone cold
+    graph.set_light(light if today() is not None else None)
+    if cup is not None and cup.take_jump():
+        graph.show("drink")                   # once when it is just right, once when it is cold
     feed = feeds[pick()] if feeds else None
     if not (feed and feed.readings):
         graph.set_night(night_level())        # status words dim at night too

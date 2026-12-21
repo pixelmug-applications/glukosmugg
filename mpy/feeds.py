@@ -10,6 +10,8 @@ MIN_GAP_MS = 240000                   # never ask a source more often than every
 RETRY_MS = (30000, 60000, 120000, 300000)   # bounded back-off after failures
 START_RETRY_MS = 10000                # until the first fetch has worked (after a power-on the mug
 START_TRIES = 12                      # may still be joining Wi-Fi), retry every 10 s, 12 times
+WAKE_MS = 3000                        # after a sleep, give Wi-Fi this long before asking
+WAKE_TRIES = 6                        # and retry every START_RETRY_MS this many times
 
 
 class Feed:
@@ -29,6 +31,7 @@ class Feed:
         self.last_ok = None     # ticks_ms of the last successful fetch (ages readings without a clock)
         self.now = True         # fetch at once, even while a phone is connected (new settings)
         self.via_backup = False
+        self.quick = 0          # quick retries left after the mug has slept
 
 
 def make_source(person):
@@ -75,6 +78,7 @@ def fetch(feed, now):
         feed.readings = got
         feed.last_ok = time.ticks_ms()
         feed.failures = 0
+        feed.quick = 0
         feed.error = ""
         if got:
             print("glucose", got[-1][1], "mg/dL, n =", len(got))
@@ -88,10 +92,14 @@ def fetch(feed, now):
         feed.error = repr(error)[:60]
         if starting(feed):
             wait = START_RETRY_MS
+            feed.failures += 1
+        elif feed.quick:
+            wait = START_RETRY_MS
+            feed.quick -= 1
         else:
             wait = RETRY_MS[min(feed.failures - START_TRIES if feed.last_ok is None else feed.failures,
                                 len(RETRY_MS) - 1)]
-        feed.failures += 1
+            feed.failures += 1
     feed.wait_from = time.ticks_ms()
     feed.next_fetch = None if wait is None else time.ticks_add(feed.wait_from, wait)
     return got is not None
@@ -101,6 +109,21 @@ def starting(feed):
     """True while no fetch has worked yet and the quick retries after a start are not used up:
     the mug may still be joining Wi-Fi or setting its clock, which is not yet an error."""
     return feed.last_ok is None and feed.failures < START_TRIES
+
+
+def woke(feed, now):
+    """The mug has slept (screen off: the app and its ticks stood still, Wi-Fi was off). Ask again
+    in a moment if a new reading should have come meanwhile, else when it is due."""
+    if feed.next_fetch is None:             # already due, or a rejected login that must not be retried
+        return
+    wait = WAKE_MS
+    if feed.readings:
+        wait = max(wait, feed.readings[-1][0] + CGM_MS + AFTER_MS - now)
+    feed.wait_from = time.ticks_ms()
+    if time.ticks_diff(feed.next_fetch, feed.wait_from) > wait:
+        feed.next_fetch = time.ticks_add(feed.wait_from, wait)
+    feed.quick = WAKE_TRIES
+    feed.failures = 0 if feed.last_ok is not None else feed.failures
 
 
 def poll_wait(got, now):

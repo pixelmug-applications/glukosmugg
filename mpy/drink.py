@@ -1,7 +1,8 @@
 # drink.py — the drink's temperature from the mug's own sensor, as one more short view in the
 # graph's cycle while there is a warm drink in the mug: a cup with rising steam on the left and
-# the temperature on the right, amber while hot, mint while just right, blue once it has cooled.
-# When a drink cools below COLD the cycle jumps to this view once ("your coffee got cold").
+# the temperature on the right, amber while too hot, mint while just right, blue once it has cooled.
+# When a hot drink has cooled to just right (below HOT) the cycle jumps to this view once ("drink it
+# now"), and once more when it cools below COLD ("your coffee got cold").
 #
 # The sensor is read with the firmware's temp module (temp.read(), degrees C after
 # temp.set_unit(temp.CELSIUS)). Firmware before 142 (19 December 2026) reads the wrong ADC pin and
@@ -9,7 +10,8 @@
 # that firmware the view simply stays away. Nothing is sent anywhere.
 #
 # The thresholds are first guesses and may need tuning on a real mug: an empty mug reads about
-# the room, so only drinks of SHOW_MIN or more count as "a drink in the mug".
+# the room, so only drinks of SHOW_MIN or more count as "a drink in the mug". The sensor feels the
+# steel, not the drink: with freshly boiled water it read 10-15 degrees too low (20 Dec 2026).
 
 import time
 
@@ -19,9 +21,10 @@ BAD = 125.0           # what temp.read() gives on firmware with the wrong ADC pi
 LOWEST, HIGHEST = -20.0, 100.0   # outside this it is not a drink
 SHOW_MIN = 30.0       # a warm drink: the view joins the cycle from here ...
 HIDE_MIN = 28.0       # ... and leaves it below this
-HOT = 60.0            # from here hot (amber, three wisps of steam)
+HOT = 55.0            # from here too hot (amber, three wisps of steam), below it just right (mint) ...
+REARM_HOT = 58.0      # ... and the "just right" jump is armed above this
 COLD = 40.0           # below this cooled (blue, no steam) ...
-REARM = 43.0          # ... and the "got cold" jump is armed again above this
+REARM = 43.0          # ... and the "got cold" jump is armed above this
 SLOW = 1.0            # a cooling drink changes less than this per reading; a faster fall is a
                       # drink poured out or topped up with cold water, not one that went cold
 
@@ -33,8 +36,9 @@ class Drink:
         self.reads = []
         self.temp = None        # degrees C, or None without a usable reading
         self.warm = False       # a warm drink is in the mug: the view is in the cycle
-        self.armed = False
-        self.cooled = False     # set once when the drink went cold; take_cooled() clears it
+        self.armed = False      # the "got cold" jump
+        self.armed_hot = False  # the "just right" jump
+        self.jump = False       # set once at each of the two moments; take_jump() clears it
         self.next_at = None
 
     def poll(self):
@@ -49,6 +53,12 @@ class Drink:
             t = None
         self.add(t)
 
+    def woke(self):
+        """The mug has slept: start afresh, so an old reading is not compared with a new one."""
+        self.add(None)
+        self.armed = self.armed_hot = self.jump = False
+        self.next_at = None
+
     def add(self, t):
         if t is None or t == BAD or not LOWEST < t < HIGHEST:
             self.reads = []
@@ -62,17 +72,23 @@ class Drink:
             self.warm = self.temp >= HIDE_MIN
         else:
             self.warm = self.temp >= SHOW_MIN
+        slow = before is not None and before - self.temp < SLOW
+        if self.temp >= REARM_HOT:
+            self.armed_hot = True
+        elif self.armed_hot and self.temp < HOT and (slow or self.temp < COLD):
+            self.armed_hot = False          # after a splash of cold milk it waits for a slow reading
+            self.jump = self.temp >= COLD
         if self.temp >= REARM:
             self.armed = True
         elif self.armed and self.temp < COLD:
             self.armed = False
-            if self.warm and before is not None and before - self.temp < SLOW:
-                self.cooled = True
+            self.jump = self.warm and slow
 
-    def take_cooled(self):
-        c = self.cooled
-        self.cooled = False
-        return c
+    def take_jump(self):
+        """True once when the drink has become just right, and once when it has gone cold."""
+        j = self.jump
+        self.jump = False
+        return j
 
     def text(self):
         t = self.temp * 9 / 5 + 32 if self.fahrenheit else self.temp
