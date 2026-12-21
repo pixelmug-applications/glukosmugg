@@ -74,6 +74,13 @@ about the room. It uses °F when the weather does. Nothing is sent anywhere. It 
 or later: before that the firmware's `temp` module read the wrong pin and always gave 125 °C, and
 then the view simply never shows. The thresholds are first guesses, to be tuned on a real mug.
 
+With the **tea timer** switched on (off by default; 3, 4 or 5 minutes), pouring a hot drink into a
+cool mug starts a mint ring that fills clockwise around the edge of the display, from the top
+middle, and the drink view shows the time left (`3:41`) instead of the clock. When the time is up
+the ring blinks for two seconds and the drink view comes up once. Nothing beeps. Pouring the drink
+out stops it, and so does a sleep (the power button). A drink already in the mug when the app
+starts does not count. It needs the drink temperature, so firmware 142 or later.
+
 The display is animated: the face blinks and glances around, sleeps (closed eyes, a rising "z")
 when the value is old, and winks with a short sparkle when a new value brings glucose back into
 range. A new value slides the curve into place and grows the newest bar from the bottom; the bars
@@ -90,8 +97,19 @@ readings in range) a mint-green friend comes from the other side and they meet w
 the mug counts the days itself, so after a restart that takes a full day again. After an hour
 in range the face now and then hums a few rising notes, and after two hours it puts on
 brown sunglasses for half a minute. In December a little snow falls now and then and settles on the
-bars; on Christmas Eve the face wears a red hat, on Midsummer Eve a crown of flowers, and the
-first 20 minutes of the new year have fireworks (night mode steps aside for them).
+bars; on Christmas Eve the face wears a red hat and on Midsummer Eve a crown of flowers.
+
+**New Year**, at midnight local time: the last ten seconds count down in digits as tall as the
+display, each slamming in white with a shock wave behind it, over a fuse that burns down along the
+bottom row throwing sparks; the colours climb from blue through mint and gold to red, and the last
+three shake. At midnight the display flashes white, last year rolls over to the new one like an
+odometer and a salvo goes off. For two minutes the new year stands in tall gold digits behind the
+fireworks, lit up by each burst, with a glint sweeping across: rockets rise with a trail and burst
+as peonies, rings, double rings, gold willows, crackles and palms, whose sparks slow down, fall and
+fade. Then the graph is back, with rockets over it until 00:20. Night mode steps aside for it all.
+The settings page has a button to try the show out now.
+
+![The countdown, midnight and the new year behind fireworks](docs/images/newyear.gif)
 
 **Taps and sand** (the mug's motion sensor): a tap on the mug, or on the table beside it, shows
 the drink (while there is a warm one), the weather and the time in range by turns (only the time
@@ -253,7 +271,9 @@ mpy/store.py                  keeps the settings in NVS (settings.json as a fall
 mpy/motion.py                 taps and pouring sand (g_sensor, pixel_dust)
 mpy/clock.py                  local time and summer time for night mode and the calendar
 mpy/critter.py                the critter's walk, jumps, sled, wave and friend
-mpy/extras.py                 snow, hat, flowers, fireworks and the humming notes
+mpy/extras.py                 snow, hat, flowers and the humming notes
+mpy/newyear.py                the New Year countdown, the year and the fireworks (loaded only then)
+mpy/steep.py                  the tea timer's ring
 mpy/views.py                  large number with the time, time in range, night clock, letter
 mpy/mps.json                  MPS manifest (name, version)
 webapp/                       settings page (Vite), served from GitHub Pages

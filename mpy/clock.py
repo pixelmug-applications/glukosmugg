@@ -68,6 +68,13 @@ def local_day(now_ms, tz):
     return secs // DAY_S, (secs % DAY_S) // 60
 
 
+def local_seconds(now_ms, tz):
+    """(local date as days since 1970-01-01, seconds since local midnight 0..86399)."""
+    secs = now_ms // 1000
+    secs += (tz["dst"] if _summer(secs, tz) else tz["std"]) * 60
+    return secs // DAY_S, secs % DAY_S
+
+
 def local_minutes(now_ms, tz):
     """Minutes since local midnight, 0..1439."""
     return local_day(now_ms, tz)[1]
@@ -77,6 +84,24 @@ def new_year(day, minutes):
     """The first 20 minutes of 1 January: fireworks, and night mode steps aside."""
     _, m, d = civil_from_days(day)
     return m == 1 and d == 1 and minutes < 20
+
+
+COUNT_S = 10             # the big countdown: the last 10 seconds of the year
+
+
+def to_new_year(day, secs):
+    """10 .. 1 during the last COUNT_S seconds of 31 December (seconds left), else None."""
+    left = DAY_S - secs
+    if left > COUNT_S:
+        return None
+    _, m, d = civil_from_days(day)
+    return left if m == 12 and d == 31 else None
+
+
+def eve(day, minutes):
+    """The last minute of 31 December: night mode steps aside, so the countdown is bright."""
+    _, m, d = civil_from_days(day)
+    return m == 12 and d == 31 and minutes == 1439
 
 
 NIGHT_START = 22 * 60    # defaults; both are settings

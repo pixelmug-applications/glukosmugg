@@ -3,9 +3,10 @@
 #
 # stored settings: {"people": [person, person?], "unit", "low", "high" (mg/dL), "seeThrough",
 #   "night", "nightStart", "nightEnd", "nightBright", "nightClock", "eyes" (0 blue, 1 green, 2 brown),
-#   "tz", "weather"?, "daylight"?}
+#   "tz", "weather"?, "daylight"?, "steep"?}
 # weather: {"lat", "lon" (rounded to 2 decimals, about 1 km), "f": true for degrees Fahrenheit}
 # daylight: {"lat", "lon"} with the length of the day on; off by default, and then left out
+# steep: the tea timer's minutes, 1-10, with it on; off by default, and then left out
 # person: {"src": "dexcom" | "libre" | "ns", "name": one letter,
 #   dexcom: "user", "pass", "region" (eu | us);  libre: "user", "pass", "idx" (which followed person);
 #   ns: "url", "token";  optional "backup": {"url", "token"}, a Nightscout site asked when the
@@ -181,4 +182,7 @@ def check(incoming, old):
     d = daylight(incoming.get("daylight", had), [incoming.get("weather"), had, was])
     if d is not None:
         value["daylight"] = d
+    steep = incoming.get("steep", old.get("steep"))
+    if steep:
+        value["steep"] = int(number(steep, "steep", 1, 10))
     return value

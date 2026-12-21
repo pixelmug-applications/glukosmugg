@@ -7,7 +7,11 @@
 # before 142 cannot read the sensor and gives 125 degrees, and then that view never shows.
 #
 # The length of the day under the time in range is off until switched on; the mug works it out by
-# itself from the chosen place (sun.py).
+# itself from the chosen place (sun.py). So is the tea timer: a ring around the display that fills
+# from the moment a hot drink is poured (steep.py).
+#
+# At New Year the last ten seconds count down and the new year fills the display behind fireworks
+# (extras.py); the "newyear" command tries the show out at once.
 #
 # On firmware 142 and later the bot or the settings page switches on auto-start, so the mug starts
 # this app by itself after a power cut. It may then start before Wi-Fi and the clock are up: until
@@ -44,6 +48,7 @@ import graph
 import store
 
 APP_ID = "GlukosMugg"
+VERSION = "1.18.1"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
 UNIX_2000 = 946684800
 SLEPT_MS = 60000     # the wall clock this far ahead of the app's own ticks: the mug has slept
 
@@ -55,6 +60,7 @@ feeds = []           # one Feed per person
 sky = None           # weather.Weather while weather is switched on
 light = None         # sun.Light while the length of the day is switched on
 cup = None           # drink.Drink while the firmware has the temp module
+tea = None           # steep.Steep while the tea timer is switched on
 shown = 0            # the person on the display
 last_view = "graph"
 connected = False
@@ -92,7 +98,7 @@ def save_settings(value):
 
 
 def use_settings(value):
-    global settings, feeds, shown, sky, light
+    global settings, feeds, shown, sky, light, tea
     settings = value
     graph.set_eyes((value or {}).get("eyes", 0))
     graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
@@ -109,6 +115,12 @@ def use_settings(value):
     if d:
         import sun
         light = sun.Light(d["lat"], d["lon"])
+    m = (value or {}).get("steep")
+    tea = None
+    if m:
+        import steep
+        tea = steep.Steep(m)
+    graph.set_steep(tea)
     if cup is not None:
         cup.fahrenheit = bool(w and w.get("f", False))      # follows the weather's unit
     shown = 0
@@ -132,6 +144,15 @@ def forget(params, context):
     use_settings(None)
     print("settings forgotten")
     return {"forgotten": True}
+
+
+def new_year(params, context):
+    """Try out the New Year show now (the countdown, the year, the fireworks)."""
+    when = today()
+    now = now_ms()
+    day = when[0] if when else (now // 86400000 if now else None)
+    graph.demo(2027 if day is None else clock.civil_from_days(day)[0] + 1)
+    return {"ok": True}
 
 
 def age_minutes(feed):
@@ -174,8 +195,8 @@ def night_level():
     if not s.get("night", True):
         return 0.0
     when = today()
-    if when is None or clock.new_year(when[0], when[1]):    # not during the fireworks
-        return 0.0
+    if when is None or clock.new_year(when[0], when[1]) or clock.eve(when[0], when[1]):
+        return 0.0                                          # not during the countdown and fireworks
     day, minutes = when
     return clock.night_level(minutes, s.get("nightStart", clock.NIGHT_START), s.get("nightEnd", clock.NIGHT_END))
 
@@ -208,9 +229,10 @@ def read_state():
     """The state the settings page shows. Keep it small (STATE_MAX): only what the page uses,
     each person packed as a list (_person_state), night mode as [on, start, end, brightness,
     clock] with 1/0 for on/off, "s" the see-through percent, "e" the eyes (0 blue, 1 green, 2 brown),
-    weather as 0 off / 1 on in C / 2 on in F, plus 4 with the length of the day on. Never a password or token."""
+    weather as 0 off / 1 on in C / 2 on in F, plus 4 with the length of the day on, plus 8 times the
+    tea timer's minutes, "v" the app's version when there is room. Never a password or token."""
     s = settings or {}
-    return {
+    state = {
         "p": [_person_state(f) for f in feeds],
         "unit": s.get("unit", "mmol"),
         "low": int(s.get("low", 70)),
@@ -220,8 +242,12 @@ def read_state():
         "night": [int(s.get("night", True)), s.get("nightStart", clock.NIGHT_START),
                   s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT),
                   int(s.get("nightClock", True))],
-        "w": (0 if sky is None else (2 if sky.fahrenheit else 1)) + (0 if light is None else 4),
+        "w": (0 if sky is None else (2 if sky.fahrenheit else 1)) + (0 if light is None else 4)
+             + 8 * int(s.get("steep", 0)),
     }
+    if len(json.dumps(state)) + len(VERSION) + 9 <= STATE_MAX:
+        state["v"] = VERSION                  # left out when two long logins leave no room
+    return state
 
 
 def on_connect(conn):
@@ -338,6 +364,30 @@ def woke():
         sky.woke(slept)
     if cup is not None:
         cup.woke()
+    if tea is not None:
+        tea.stop()
+
+
+def to_new_year(when):
+    """10 .. 1 during the last ten seconds of the year in local time, else None."""
+    if when is None or when[1] != 1439:
+        return None
+    day, secs = clock.local_seconds(now_ms(), settings["tz"])
+    return clock.to_new_year(day, secs)
+
+
+def brew():
+    """The tea timer starts when a hot drink is poured, stops when it is poured out, and shows the
+    drink once when the tea is ready."""
+    if tea is None or cup is None:
+        return
+    if cup.take_poured():
+        tea.start()
+        graph.show("drink")
+    elif tea.running() and not cup.warm:
+        tea.stop()
+    if tea.take_done() and cup.warm:
+        graph.show("drink")
 
 
 def update(rt):
@@ -372,13 +422,18 @@ def start_cup():
 def draw(rt):
     graph.set_weather(sky if sky is not None and sky.fresh() else None)
     graph.set_drink(cup if cup is not None and cup.warm else None)
-    graph.set_light(light if today() is not None else None)
+    when = today()
+    graph.set_light(light if when is not None else None)
+    graph.set_count(to_new_year(when))
     if cup is not None and cup.take_jump():
         graph.show("drink")                   # once when it is just right, once when it is cold
+    brew()
     feed = feeds[pick()] if feeds else None
     if not (feed and feed.readings):
         graph.set_night(night_level())        # status words dim at night too
-    if feed and feed.readings:
+    if not (feed and feed.readings) and graph.party(when, True):
+        pass                                  # the countdown and the year even without values
+    elif feed and feed.readings:
         s = settings
         two = len(feeds) > 1
         other = None
@@ -409,6 +464,7 @@ def main():
     ble.set_state_provider(read_state)
     ble.config("settings", apply_settings)
     ble.command("forget", forget)
+    ble.command("newyear", new_year)
     pyxel.init(start_audio=False)
     graph.setup()
     try:

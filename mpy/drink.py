@@ -39,6 +39,7 @@ class Drink:
         self.armed = False      # the "got cold" jump
         self.armed_hot = False  # the "just right" jump
         self.jump = False       # set once at each of the two moments; take_jump() clears it
+        self.poured = False     # set once when a hot drink has just been poured; take_poured() clears it
         self.next_at = None
 
     def poll(self):
@@ -56,7 +57,7 @@ class Drink:
     def woke(self):
         """The mug has slept: start afresh, so an old reading is not compared with a new one."""
         self.add(None)
-        self.armed = self.armed_hot = self.jump = False
+        self.armed = self.armed_hot = self.jump = self.poured = False
         self.next_at = None
 
     def add(self, t):
@@ -65,13 +66,15 @@ class Drink:
             self.temp = None
             self.warm = False
             return
-        before = self.temp
+        before, was = self.temp, self.warm
         self.reads = (self.reads + [t])[-N:]
         self.temp = sorted(self.reads)[len(self.reads) // 2]
         if self.warm:
             self.warm = self.temp >= HIDE_MIN
         else:
             self.warm = self.temp >= SHOW_MIN
+        if self.warm and not was and before is not None:
+            self.poured = True              # it was cool a moment ago: not a drink found at start-up
         slow = before is not None and before - self.temp < SLOW
         if self.temp >= REARM_HOT:
             self.armed_hot = True
@@ -83,6 +86,12 @@ class Drink:
         elif self.armed and self.temp < COLD:
             self.armed = False
             self.jump = self.warm and slow
+
+    def take_poured(self):
+        """True once when a warm drink has just been poured into a cool mug (the tea timer)."""
+        p = self.poured
+        self.poured = False
+        return p
 
     def take_jump(self):
         """True once when the drink has become just right, and once when it has gone cold."""
