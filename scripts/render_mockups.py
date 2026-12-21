@@ -219,8 +219,8 @@ def main():
     light.set_day(DAY)
     tiles = []
     for name, sub, draw in (
-        ("Weather", "a tap shows it, with the time", lambda: weather.draw(8, "partly", "14", "14:35")),
-        ("Snow", "sun, moon, clouds, fog, rain, snow, thunder", lambda: weather.draw(8, "snow", "-6", "07:05")),
+        ("Weather", "a tap shows it, with the time", lambda: weather.draw(8, "partly", "14", "14:35", weather.SKIES["clear"])),
+        ("Snow", "sun, moon, clouds, fog, rain, snow, thunder", lambda: weather.draw(8, "snow", "-6", "07:05", weather.SKIES["grey"])),
         ("Time in range", "share of the last 6 hours in range", lambda: views.tir(mixed, 70, 180, False, when, None)),
         ("Length of the day", "by turns with the clock and the change",
          lambda: views.tir(mixed, 70, 180, False, when, None, light.row(sun.CLOCK_F))),
@@ -248,6 +248,32 @@ def main():
         graph.set_eyes(i)
         tiles.append(caption(mug(settle(steady)), name))
     sheet(tiles, 3, os.path.join(OUT, "eyes.png"))
+
+    # ---------------------------------------------------------------- one view into the next, animated
+    fresh()
+    graph.set_eyes(0)
+    sky = weather.Weather(59.33, 18.07)
+    sky.temp, sky.code, sky.twilight = 2.0, 2, lambda: True      # a few clouds at dawn
+    cup = drink.Drink(None)
+    cup.temp = 48.0
+    graph.set_weather(sky)
+    graph.set_drink(cup)
+    settle(in_range)
+    frames = []
+    for name in ("graph", "big", "drink", "weather", "tir"):
+        if name != "graph":
+            graph.show(name)
+        for _ in range(22):
+            graph.draw(in_range, False, 70, 180, "mmol", 0.55, 0.0, (DAY, 7 * 60 + 50))
+            graph._shades_at = -10 ** 6
+            frames.append(mug(pixels()))
+    graph.set_weather(None)
+    graph.set_drink(None)
+    small = [fr.resize((fr.width * 2 // 5, fr.height * 2 // 5), Image.LANCZOS)
+             .quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE) for fr in frames]
+    path = os.path.join(OUT, "slide.gif")
+    small[0].save(path, save_all=True, append_images=small[1:], duration=100, loop=0, optimize=True)
+    print("wrote", os.path.relpath(path, ROOT))
 
     # ---------------------------------------------------------------- New Year, animated
     fresh()

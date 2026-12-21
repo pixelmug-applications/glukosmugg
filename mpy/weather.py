@@ -19,6 +19,7 @@ EVERY_MS = 30 * 60000          # ask every 30 minutes ...
 RETRY_MS = 5 * 60000           # ... or 5 minutes after a failure
 WAKE_MS = 30000       # after a sleep, wait this long before asking
 FRESH_MS = 3 * 3600000         # older weather is not shown at all
+TWILIGHT_S = 45 * 60           # dawn and dusk: this long before and after sunrise and sunset
 
 # The picture's kind, from the WMO weather code Open-Meteo gives.
 def kind(code, day=True):
@@ -49,6 +50,8 @@ class Weather:
         self.day = True
         self.got_at = None      # ticks_ms of the last answer
         self.next_fetch = None  # ticks_ms when to ask next (None = now)
+        self.sky = None         # twilight or not, worked out every 30 s while the view shows
+        self.sky_at = 0
 
     def due(self):
         return self.next_fetch is None or time.ticks_diff(time.ticks_ms(), self.next_fetch) >= 0
@@ -95,8 +98,25 @@ class Weather:
         n = int(math.floor(t + 0.5))
         return "0" if n == 0 else str(n)
 
+    def twilight(self):
+        """True within TWILIGHT_S of sunrise or sunset, from the place and the mug's UTC clock."""
+        t = time.time()
+        if t < 1000000000:
+            t += 946684800                             # ports with a year-2000 epoch
+        if t < 1700000000:                             # the clock is not set yet
+            return False
+        import sun
+        local = int(t) + int(self.lon * 240)           # by the sun: noon is at 12:00
+        length = sun.day_length(local // 86400, self.lat, self.lon)
+        if not 0 < length < 86400:
+            return False                               # polar night or midnight sun
+        return abs(abs(local % 86400 - 43200) - length / 2) < TWILIGHT_S
+
     def draw(self, frame, clock=None):
-        draw(frame, kind(self.code, self.day), self.text(), clock)
+        if self.sky is None or frame - self.sky_at >= 300 or frame < self.sky_at:
+            self.sky_at, self.sky = frame, self.twilight()
+        what = kind(self.code, self.day)
+        draw(frame, what, self.text(), clock, sky(what, self.day, self.sky))
 
 
 # ---------------------------------------------------------------- the picture
@@ -109,16 +129,35 @@ BOLT = ("..1", ".1.", "111", ".1.", "1..")
 ICON_W = 13              # the picture takes columns 1-13; the temperature the rest (views.degrees)
 
 
-def _cloud(g, x, y, col, under):
+# The sky behind the picture, four faint colours from the top down.
+SKIES = {
+    "clear": [0x04101E, 0x061828, 0x0A2236, 0x0E2C44],
+    "grey": [0x0A0E14, 0x0E131A, 0x121820, 0x161D26],
+    "night": [0x02030A, 0x030512, 0x05081A, 0x080C24],
+    "dawn": [0x080A1C, 0x180C1E, 0x2C1218, 0x40200A],
+}
+
+
+def sky(what, day, twilight):
+    """The sky's colours: dawn and dusk under an open sky, else night, clear or grey."""
+    if twilight and what in ("sun", "moon", "partly"):
+        return SKIES["dawn"]
+    if not day:
+        return SKIES["night"]
+    return SKIES["clear" if what in ("sun", "partly") else "grey"]
+
+
+def _cloud(g, x, y, top, col, under):
     g._glyph(x, y, CLOUD, col)
-    g._glyph(x, y + 4, (CLOUD[4],), under)            # a darker underside
+    g._glyph(x, y, CLOUD[:2], top)                    # lit from above ...
+    g._glyph(x, y + 4, (CLOUD[4],), under)            # ... with a darker underside
 
 
 def _sun(g, cx, cy, r, frame, rays=True):
     for y in range(-r, r + 1):
         for x in range(-r, r + 1):
             if x * x + y * y <= r * r + r:
-                g.pyxel.pset(cx + x, cy + y, 6)
+                g.pyxel.pset(cx + x, cy + y, g.AMBER if x + y > r else 6)   # its far side is deeper
     if not rays:
         return
     long_ = (frame // 6) % 2                           # straight and slanted rays take turns
@@ -152,9 +191,14 @@ def _falling(g, frame, n, speed, col, wobble=False, x0=2, y0=6):
             g.pyxel.pset(x, y - 1, col)               # rain falls in streaks
 
 
-def draw(frame, what, temp, clock=None):
-    """clock: the time as '14:35', shown small above the temperature, or None."""
+def draw(frame, what, temp, clock=None, colours=None):
+    """clock: the time as '14:35', shown small above the temperature, or None. colours: the sky's
+    four, from the top down, or None for no sky."""
     import graph as g
+    if colours:
+        g.set_sky(colours)
+        for y in range(g.H):
+            g.pyxel.line(g.GRAPH_X, y, g.W - 1, y, g.SKY + y * g.SKY_N // g.H)
     drift = (0, 1, 2, 1)[(frame // 8) % 4]             # clouds sway to and fro
     if what == "sun":
         _sun(g, 7, 8, 3, frame)
@@ -162,7 +206,7 @@ def draw(frame, what, temp, clock=None):
         _moon(g, frame)
     elif what == "partly":
         _sun(g, 8, 5, 2, frame)
-        _cloud(g, 1 + drift, 8, g.WHITE, g.LIGHT)
+        _cloud(g, 1 + drift, 8, g.WHITE, g.LIGHT, g.GRAY)
     elif what == "fog":
         for row in range(3, 15, 3):
             shift = (frame // 3 + row) % 12 if row % 2 else 11 - (frame // 3 + row) % 12
@@ -172,10 +216,12 @@ def draw(frame, what, temp, clock=None):
     else:
         dark = what in ("rain", "thunder")
         if what == "cloud":
-            _cloud(g, 3 - drift, 3, g.GRAY, g.GRAY)
-            _cloud(g, 1 + drift, 7, g.LIGHT, g.GRAY)
+            _cloud(g, 3 - drift, 3, g.GRAY, g.GRAY, g.TRACK)
+            _cloud(g, 1 + drift, 7, g.WHITE, g.LIGHT, g.GRAY)
+        elif dark:
+            _cloud(g, 1 + drift, 0, g.LIGHT, g.GRAY, g.TRACK)
         else:
-            _cloud(g, 1 + drift, 0, g.GRAY if dark else g.LIGHT, g.GRAY)
+            _cloud(g, 1 + drift, 0, g.WHITE, g.LIGHT, g.GRAY)
         if what == "drizzle":
             _falling(g, frame, 4, 2, g.BLUE)
         elif what == "rain":

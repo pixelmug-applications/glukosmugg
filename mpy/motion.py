@@ -101,7 +101,8 @@ class Motion:
                 d.set_obstacle(x, y)
             for y in range(top, min(top + GRAIN_ROWS, g.H)):
                 try:
-                    d.spawn(x, y, g._rand(49) - 24, -10 - g._rand(30), g.pyxel.pget(x, y))
+                    # the upper two in the edge's bright colour: the fill below it is dark
+                    d.spawn(x, y, g._rand(49) - 24, -10 - g._rand(30), g.pyxel.pget(x, top if y < top + 2 else y))
                 except OSError:
                     pass
         self.state = 2
