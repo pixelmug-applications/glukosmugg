@@ -85,10 +85,14 @@ def letter(who, y):
     g.pyxel.text(g.GRAPH_X, y, who[1], g.MINT if who[0] else g.LIGHT)
 
 
-def tir(readings, low, high, shift=False, when=None, who=None):
+SUN = ("..1..", ".111.", "11111", ".111.", "..1..")
+
+
+def tir(readings, low, high, shift=False, when=None, who=None, row=None):
     """The share of the graph's readings in range, with a low / in range / high bar under it;
     with a known time, the bar stands at the right edge and the time of day is under the share
-    (and the person's letter beside it)."""
+    (and the person's letter beside it). row: (text, colour, True with a small sun) in the clock's
+    place, or None (sun.Light.row)."""
     import graph as g
     vals = [v for _, v in readings]
     n = len(vals)
@@ -100,8 +104,14 @@ def tir(readings, low, high, shift=False, when=None, who=None):
         right = g.W - 3                                 # columns 30-31 hold the bar
         x = g.GRAPH_X + (right - g.GRAPH_X - g._text_width(txt, 2)) // 2
         g._text(max(x, g.GRAPH_X), 0, txt, g.WHITE, 2, 2)
-        t = hhmm(when)
-        g._text(g.GRAPH_X + (right - g.GRAPH_X - g._text_width(t)) // 2 + 1, 11, t, g.GRAY)
+        t, col, sun = row or (hhmm(when), g.GRAY, False)
+        if who is not None:
+            sun = False                                 # the letter needs the room
+        x = g.GRAPH_X + (right - g.GRAPH_X - g._text_width(t) - (7 if sun else 0)) // 2 + 1
+        if sun:
+            g._glyph(x, 11, SUN, col)
+            x += 7
+        g._text(x, 11, t, col)
         letter(who, 10)
         lo_px = int(round(g.H * lo / n))
         hi_px = int(round(g.H * hi / n))

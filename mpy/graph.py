@@ -32,8 +32,10 @@
 #   - with weather switched on, a third short view shows the weather at a chosen place: an
 #     animated sun, moon, clouds, fog, rain, snow or thunder and the temperature (weather.py)
 #   - while there is a warm drink in the mug (and the firmware reads its sensor), one more short
-#     view shows a steaming cup and the drink's temperature; it jumps in once when the drink has
-#     gone cold (drink.py)
+#     view shows a steaming cup and the drink's temperature; it jumps in once when the drink is
+#     just right and once when it has gone cold (drink.py)
+#   - with the length of the day switched on, the row under the time in range shows the clock, the
+#     day's length and how much longer or shorter it is than yesterday by turns (sun.py)
 #   - with two people the graph switches between them with a small letter in the corner, and the
 #     night clock shows both values; the countdown bar turns amber while a backup source is used
 # None of it is an alarm: the mug has no alarms, and nothing flashes for a low value.
@@ -106,6 +108,9 @@ FONT = {
     "-": ("000", "000", "111", "000", "000"),
     "%": ("101", "001", "010", "100", "101"),
     ":": ("0", "1", "0", "1", "0"),
+    "+": ("000", "010", "111", "010", "000"),
+    "'": ("1", "1", "0", "0", "0"),
+    "h": ("100", "100", "111", "101", "101"),
 }
 
 ARROWS = {   # 5 x 7, for the large-number view
@@ -131,6 +136,7 @@ FPS = 10
 SLIDE_F = 8             # a new value slides in over 0.8 s
 GRAPH_F = 30 * FPS      # the graph shows for 30 s ...
 VIEW_F = 4 * FPS        # ... then the large number or the time in range for 4 s
+LIGHT_F = 2 * FPS       # the time in range stays 2 s longer when it also shows the day's length
 BREATH_F = 30           # the newest top point breathes once every 3 s
 WINK_F = 20             # wink and sparkle for 2 s
 SHADES_F = 30 * FPS     # sunglasses for 30 s ...
@@ -217,6 +223,7 @@ _wake_at = -WAKE_F
 _who = None             # (index, letter) of the person shown, with two people
 _weather = None         # an object with draw(frame) while there is fresh weather, else None
 _drink = None           # an object with draw(frame) while there is a warm drink, else None
+_light = None           # a sun.Light while the length of the day is switched on, else None
 _motion = None          # a motion.Motion while the mug has a motion sensor
 _tapped = None          # the view the latest tap showed
 _slots = {}             # person index -> (_newest, _zone_prev, _hum) while the other is shown
@@ -266,6 +273,12 @@ def set_drink(d):
     """The drink view joins the cycle while d (drink.Drink with a warm drink) is not None."""
     global _drink
     _drink = d
+
+
+def set_light(s):
+    """The time in range also shows the length of the day while s (sun.Light) is not None."""
+    global _light
+    _light = s
 
 
 def set_friend(on):
@@ -536,13 +549,22 @@ def _shows():
 def view():
     """graph | big | drink | weather | tir, cycling: graph 30 s, then the large number for 4 s,
     graph 30 s, the drink for 4 s (while there is a warm drink), graph 30 s, the weather for 4 s
-    (when there is weather), graph 30 s, the time in range for 4 s."""
+    (when there is weather), graph 30 s, the time in range for 4 s (6 s with the
+    length of the day)."""
     round_ = GRAPH_F + VIEW_F
     shows = _shows()
-    pos = (_frame - _view_at) % (len(shows) * round_)
+    pos = _pos(shows)
+    if pos >= len(shows) * round_:
+        return shows[-1]                                # the time in range, a little longer
     if pos % round_ < GRAPH_F:
         return "graph"
     return shows[pos // round_]
+
+
+def _pos(shows):
+    """How many frames into the whole cycle we are."""
+    extra = LIGHT_F if _light is not None else 0
+    return (_frame - _view_at) % (len(shows) * (GRAPH_F + VIEW_F) + extra)
 
 
 def skip():
@@ -700,7 +722,12 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
     elif v == "drink":
         _drink.draw(_frame, None if when is None else views.hhmm(when))
     elif v == "tir":
-        views.tir(readings, low, high, _who is not None, when, _who)
+        row = None
+        if _light is not None and when is not None:
+            shows = _shows()
+            _light.set_day(when[0])
+            row = _light.row(_pos(shows) - len(shows) * (GRAPH_F + VIEW_F) + VIEW_F)
+        views.tir(readings, low, high, _who is not None, when, _who, row)
         if when is None:
             views.letter(_who, 0)
     else:

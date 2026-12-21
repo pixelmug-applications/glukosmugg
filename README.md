@@ -57,11 +57,19 @@ and the temperature in °C or °F. The mug asks [Open-Meteo](https://open-meteo.
 key or account) every 30 minutes, after any glucose fetch that is due and never while a phone is
 connected; the view leaves the cycle when it has had no answer for 3 hours.
 
+With the **length of the day** switched on (it is off by default), the row under the time in range
+shows by turns the clock, how long the day is at the same place (`6h05`, with a small sun) and how
+much longer or shorter it is than yesterday in minutes and seconds: `+5:20` in amber, `-5:20` in
+blue. It glitters on the day the light turns. That view then stays for 6 s instead of 4. The mug
+works it out by itself, for any place in the world, and asks no one; it needs only the place, so the
+weather can be off.
+
 While there is a **warm drink** in the mug, one more short view shows a cup with rising steam
-and the drink's temperature from the mug's own sensor: amber with three wisps from 60 °C, mint
-with two from 40 °C, blue without steam below that. When a drink cools slowly below 40 °C the
-cycle jumps to this view once, so you see that your coffee got cold; a drink poured out (a fast
-fall) does not count. The view comes from 30 °C and leaves below 28 °C, since an empty mug reads
+and the drink's temperature from the mug's own sensor: amber with three wisps from 55 °C (too
+hot), mint with two from 40 °C (just right), blue without steam below that. The cycle jumps to this
+view once when a hot drink has become just right, and once more when it cools slowly below 40 °C, so
+you see that your coffee got cold; a drink poured out (a fast fall) does not count. The sensor feels
+the steel, not the drink, and reads 10–15 °C too low when the drink is very hot. The view comes from 30 °C and leaves below 28 °C, since an empty mug reads
 about the room. It uses °F when the weather does. Nothing is sent anywhere. It needs firmware 142
 or later: before that the firmware's `temp` module read the wrong pin and always gave 125 °C, and
 then the view simply never shows. The thresholds are first guesses, to be tuned on a real mug.
@@ -110,7 +118,7 @@ Once it runs, no phone or computer has to stay on.
 | --- | --- | --- |
 | `bot/` | Studio (or your server) | `/bindPixelMug`, `/installMPY` (also switches on auto-start), `/settings` (opens the settings page), `/autostart`, `/autostartOff` |
 | `webapp/` | Bubble App on the phone | Sources and logins for one or two people, unit and range, sent to the mug over Bluetooth |
-| `mpy/` | The mug (MicroPython) | `dexcom.py`, `libre.py`, `nightscout.py` clients, `graph.py` drawing, `__main__.py` loop + Bluetooth |
+| `mpy/` | The mug (MicroPython) | `dexcom.py`, `libre.py`, `nightscout.py` clients, `graph.py` drawing, `sun.py` the length of the day, `__main__.py` loop + Bluetooth |
 
 **Where the logins live.** The settings page sends them over Bluetooth (BLE app id
 `GlukosMugg`, config `settings`) straight to the mug, which keeps them in its NVS flash
@@ -142,6 +150,10 @@ An older `settings.json` is moved into NVS the first time the new version starts
 | `ERROR` (red) | The source could not be reached; retries after 30 s, 1, 2 and 5 min |
 | amber countdown bar | The values come from the backup source |
 | blue top-left pixel | A phone is connected over Bluetooth |
+
+**After the screen has been off** (the power button) the firmware has paused the app and Wi-Fi. The
+mug notices that the clock has moved on, turns a value older than 16 minutes grey at once and asks
+for a new one after 3 seconds, then every 10 seconds for a minute if Wi-Fi is not back yet.
 
 While a phone is connected the mug only polls Bluetooth (an HTTPS call blocks for a few
 seconds), except for one immediate test login when new settings arrive, so the page can say

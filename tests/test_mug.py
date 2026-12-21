@@ -1161,6 +1161,106 @@ class MugTest(unittest.TestCase):
         self.assertEqual(w.text(), "0")
 
 
+    # ------------------------------------------------------------ the length of the day
+    TZ = {"std": 60, "dst": 120, "rule": "eu"}
+
+    def daylight(self, lat, lon, y, mo, d):
+        import sun
+        light = sun.Light(lat, lon)
+        light.set_day(self.at(y, mo, d)[0])
+        return light
+
+    def test_daylight_is_off_until_switched_on_and_shares_the_weathers_place(self):
+        self.login(tz=self.TZ)
+        self.assertNotIn("daylight", self.saved())
+        self.assertIsNone(self.m["light"])
+        self.assertEqual(self.m["read_state"]()["w"], 0)
+        with self.assertRaises(ValueError):
+            self.send({"daylight": {}})                         # no place anywhere
+        self.send({"weather": {"lat": 59.306283, "lon": 18.117701}, "daylight": {}})
+        self.assertEqual(self.saved()["daylight"], {"lat": 59.31, "lon": 18.12})
+        self.assertEqual(self.m["read_state"]()["w"], 1 + 4)
+        self.send({"weather": {"lat": -33.87, "lon": 151.21}, "daylight": {}})      # both move
+        self.assertEqual(self.saved()["daylight"], {"lat": -33.87, "lon": 151.21})
+        self.send({"weather": None, "daylight": {}})            # it needs no weather
+        self.assertEqual(self.saved()["daylight"], {"lat": -33.87, "lon": 151.21})
+        self.send({"weather": {"f": True}, "daylight": None})   # and the other way round
+        self.assertEqual(self.saved()["weather"], {"lat": -33.87, "lon": 151.21, "f": True})
+        self.assertNotIn("daylight", self.saved())
+        self.assertEqual(self.m["read_state"]()["w"], 2)
+        self.send({"daylight": {}})
+        self.send({"unit": "mgdl"})                             # other settings keep it on
+        self.assertIsNotNone(self.m["light"])
+        for bad in ({"lat": 91, "lon": 0}, {"lat": 0}, "here", True):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self.send({"daylight": bad})
+
+    def test_the_length_of_the_day_around_the_world(self):
+        for name, lat, lon, date, hours in (("Stockholm", 59.33, 18.07, (2026, 12, 21), 6.08),
+                                            ("Stockholm", 59.33, 18.07, (2026, 6, 21), 18.62),
+                                            ("Quito", -0.18, -78.47, (2026, 12, 21), 12.12),
+                                            ("Sydney", -33.87, 151.21, (2026, 12, 21), 14.41),
+                                            ("Tokyo", 35.68, 139.69, (2026, 12, 21), 9.75),
+                                            ("Auckland", -36.85, 174.76, (2026, 6, 21), 9.63),
+                                            ("Tromso", 69.65, 18.96, (2026, 12, 21), 0),
+                                            ("Tromso", 69.65, 18.96, (2026, 6, 21), 24),
+                                            ("South Pole", -90, 0, (2026, 12, 21), 24),
+                                            ("North Pole", 90, 0, (2026, 12, 21), 0)):
+            with self.subTest(place=name, date=date):
+                self.assertAlmostEqual(self.daylight(lat, lon, *date).length / 3600, hours, delta=0.03)
+
+    def test_the_change_since_yesterday_and_the_day_the_light_turns(self):
+        texts = [self.daylight(59.31, 18.12, 2026, 12, d).change_text() for d in (20, 21, 22, 23)]
+        self.assertEqual(texts, ["-0:20", "-0:10", "+0:01", "+0:11"])
+        turned = [d for d in range(15, 30) if self.daylight(59.31, 18.12, 2026, 12, d).turned]
+        self.assertEqual(turned, [22])
+        turned = [d for d in range(15, 30) if self.daylight(-33.87, 151.21, 2026, 6, d).turned]
+        self.assertEqual(len(turned), 1)                        # in June in the south
+        self.assertEqual(self.daylight(59.31, 18.12, 2026, 3, 20).change_text(), "+5:20")
+        self.assertRegex(self.daylight(69.65, 18.96, 2026, 1, 17).change_text(), r"^\+\d+'$")
+        self.assertEqual(self.daylight(69.65, 18.96, 2026, 12, 21).length_text(), "0h00")
+        self.assertEqual(self.daylight(69.65, 18.96, 2026, 6, 21).length_text(), "24h00")
+
+    def test_the_time_in_range_shows_clock_length_and_change_by_turns(self):
+        self.login(tz=self.TZ, night=False, daylight={"lat": 59.31, "lon": 18.12})
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        graph = self.m["graph"]
+        self.addCleanup(graph.set_light, None)
+        rows, lengths = [], {}
+        views = graph.views
+        real = views.tir
+
+        def tir(*args):
+            rows.append(args[-1])
+            real(*args)
+        views.tir = tir
+        try:
+            for _ in range(2 * 340 + 20 + 5):
+                self.m["draw"](None)
+                lengths[graph.view()] = lengths.get(graph.view(), 0) + 1
+        finally:
+            views.tir = real
+        self.assertEqual(lengths["tir"], 60)                    # 6 s instead of 4
+        self.assertEqual(lengths["big"], 40)
+        self.assertEqual(rows[:20], [None] * 20)
+        self.assertTrue(all(r[0] == rows[20][0] and "h" in r[0] for r in rows[20:40]))
+        self.assertTrue(all(r[0][0] in "+-" and ":" in r[0] for r in rows[40:60]))
+        self.assertEqual(len(requests.calls), 3)                # nothing but the glucose is asked
+
+    def test_every_daylight_text_fits_beside_the_bar(self):
+        graph = self.m["graph"]
+        for text in ("6h05", "18h38", "24h00", "+0:01", "-5:20", "+10'", "+47'"):
+            for sun in (True, False):
+                for who in (None, (1, "N")):
+                    with self.subTest(text=text, who=who):
+                        micropyxel.cls(0)
+                        graph.views.tir([(NOW, 120)], 70, 180, who is not None, (20000, 600), who, (text, 10, sun))
+                        lit = [x for y in range(11, 16) for x in range(32) if micropyxel.frame[y * 32 + x] == 10]
+                        self.assertGreaterEqual(min(lit), 5 if who else 1)
+                        self.assertLessEqual(max(lit), 29)
+
     # ------------------------------------------------------------ the drink's temperature
     def cup(self, value):
         import temp
@@ -1270,10 +1370,138 @@ class MugTest(unittest.TestCase):
         self.m["draw"](None)
         self.assertEqual(graph.view(), "graph")                  # only once
 
+    def test_a_hot_drink_shows_once_when_it_is_just_right(self):
+        self.login()
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        cup, temp = self.cup(125.0)
+        graph = self.m["graph"]
+        for _ in range(20):
+            self.m["draw"](None)
+        self.pour(temp, [22.0, 40.0, 56.0, 66.0, 72.0, 70.0])    # poured: warming the mug is no news
+        self.assertFalse(cup.jump)
+        self.pour(temp, [57.0, 56.2, 55.6, 55.2])
+        self.m["draw"](None)
+        self.assertEqual(graph.view(), "graph")                  # still too hot
+        self.pour(temp, [54.9, 54.6, 54.3])
+        self.m["draw"](None)
+        self.assertEqual(graph.view(), "drink")                  # just right: it jumps in, in mint
+        drawn = set(micropyxel.frame)
+        self.assertIn(graph.MINT, drawn)
+        self.assertNotIn(graph.AMBER, drawn)
+        for _ in range(graph.VIEW_F + 5):
+            self.m["draw"](None)
+        self.pour(temp, [55.2, 54.8, 55.1, 54.0, 53.0])          # wavering round the limit
+        self.m["draw"](None)
+        self.assertEqual(graph.view(), "graph")                  # only once
+
+    def test_cold_milk_still_gives_just_right(self):
+        cup, temp = self.cup(125.0)
+        self.pour(temp, [66.0, 66.0, 65.0, 51.0, 51.0])          # a fast fall: not yet
+        self.assertFalse(cup.take_jump())
+        self.pour(temp, [50.8, 50.6])                            # then steady: now
+        self.assertTrue(cup.take_jump())
+
+    def test_a_drink_never_too_hot_gives_no_just_right(self):
+        cup, temp = self.cup(125.0)
+        self.pour(temp, [30.0, 50.0, 56.0, 56.0, 55.0, 54.5, 54.0, 53.5])
+        self.assertFalse(cup.take_jump())
+
+    # ------------------------------------------------------------ the mug has slept (screen off)
+    def sleep(self, minutes):
+        """The power button: the wall clock moves on, the app's ticks stand still."""
+        self.m["update"](None)
+        CLOCK["now"] += minutes * 60
+
+    def test_after_a_sleep_a_new_value_is_asked_for_at_once(self):
+        feeds = self.m["feeds_mod"]
+        self.login()
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        self.sleep(30)
+        self.assertGreater(self.m["feeds"][0].next_fetch - CLOCK["ticks"], 4 * MINUTE)  # paused countdown
+        calls = len(requests.calls)
+        requests.handler = None                                  # Wi-Fi is not back yet
+        self.m["update"](None)
+        feed = self.m["feeds"][0]
+        self.assertTrue(self.m["is_stale"](feed))                # grey from the first frame
+        self.assertEqual(len(requests.calls), calls)             # Wi-Fi gets a moment
+        self.assertEqual(feed.next_fetch - CLOCK["ticks"], feeds.WAKE_MS)
+        for _ in range(feeds.WAKE_TRIES):
+            CLOCK["ticks"] = feed.next_fetch
+            self.m["update"](None)
+            self.assertEqual(feed.next_fetch - CLOCK["ticks"], feeds.START_RETRY_MS)
+        CLOCK["ticks"] = feed.next_fetch
+        self.m["update"](None)
+        self.assertEqual(feed.next_fetch - CLOCK["ticks"], feeds.RETRY_MS[0])   # then the usual back-off
+        CLOCK["ticks"] = feed.next_fetch
+        requests.handler = dexcom_ok([120, 125, 140], newest_age_min=-30)
+        self.m["update"](None)
+        self.assertEqual(feed.readings[-1][1], 140)
+        self.assertFalse(self.m["is_stale"](feed))
+        self.assertEqual(feed.quick, 0)
+
+    def test_a_short_sleep_does_not_ask_too_early(self):
+        self.login()
+        requests.handler = dexcom_ok([120, 125, 130], newest_age_min=1)
+        self.m["update"](None)
+        self.sleep(2)
+        self.m["update"](None)                                   # the reading is 3 min old: next in 2:20
+        self.assertEqual(self.m["feeds"][0].next_fetch - CLOCK["ticks"], 2 * MINUTE + 20000)
+
+    def test_the_first_clock_sync_is_no_sleep(self):
+        self.login()
+        CLOCK["now"] = 5
+        self.m["update"](None)
+        before = self.m["feeds"][0].next_fetch
+        CLOCK["now"] = NOW / 1000
+        self.m["update"](None)
+        self.assertEqual(self.m["feeds"][0].next_fetch, before)
+
+    def test_a_sleep_never_retries_a_rejected_login(self):
+        self.login()
+        requests.handler = dexcom_wrong_password
+        self.m["update"](None)
+        calls = len(requests.calls)
+        self.sleep(60)
+        for _ in range(20):
+            CLOCK["ticks"] += 10000
+            CLOCK["now"] += 10
+            self.m["update"](None)
+        self.assertEqual(len(requests.calls), calls)
+
+    def test_a_clock_that_is_behind_does_not_make_an_old_value_look_new(self):
+        self.login()
+        requests.handler = dexcom_ok([120], newest_age_min=-30)  # the mug's clock is 30 min behind
+        self.m["update"](None)
+        self.assertFalse(self.m["is_stale"](self.m["feeds"][0]))
+        CLOCK["now"] += 17 * 60
+        CLOCK["ticks"] += 17 * MINUTE
+        self.assertTrue(self.m["is_stale"](self.m["feeds"][0]))
+
+    def test_old_weather_and_an_old_drink_do_not_survive_a_sleep(self):
+        import weather
+        self.login()
+        self.send({"weather": {"lat": 59.31, "lon": 18.12, "f": False}})
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        sky = self.m["sky"]
+        sky.temp, sky.code = -3.0, 71
+        sky.got_at, sky.next_fetch = CLOCK["ticks"], CLOCK["ticks"] + 30 * MINUTE
+        cup, temp = self.cup(66.0)
+        self.pour(temp, [66.0, 66.0])
+        temp.VALUE = 30.0                                        # it cooled while the mug slept
+        self.sleep(4 * 60)
+        self.m["update"](None)
+        self.assertFalse(sky.fresh())
+        self.assertEqual(sky.next_fetch - CLOCK["ticks"], weather.WAKE_MS)
+        self.assertEqual(cup.temp, 30.0)
+        self.assertFalse(cup.take_jump())                        # no news about a drink from before
+
     def test_a_poured_out_drink_does_not_count_as_cold(self):
         cup, temp = self.cup(125.0)
         self.pour(temp, [62.0, 61.0, 60.0, 24.0, 23.0, 23.0])   # emptied: a fast fall
-        self.assertFalse(cup.take_cooled())
+        self.assertFalse(cup.take_jump())
         self.assertFalse(cup.warm)
 
     def test_the_drink_follows_the_weather_unit(self):
@@ -1315,7 +1543,7 @@ class MugTest(unittest.TestCase):
                     micropyxel.cls(0)
                     drink.draw(frame, t, str(int(t)), "14:35" if frame % 8 else None)
                     self.assertEqual({micropyxel.frame[y * 32] for y in range(16)}, {0})
-        self.assertEqual([drink.zone(t) for t in (35, 40, 59, 60)], ["cold", "warm", "warm", "hot"])
+        self.assertEqual([drink.zone(t) for t in (35, 40, 54, 55)], ["cold", "warm", "warm", "hot"])
 
 
 if __name__ == "__main__":

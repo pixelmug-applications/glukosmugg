@@ -3,8 +3,9 @@
 #
 # stored settings: {"people": [person, person?], "unit", "low", "high" (mg/dL), "seeThrough",
 #   "night", "nightStart", "nightEnd", "nightBright", "nightClock", "eyes" (0 blue, 1 green, 2 brown),
-#   "tz", "weather"?}
+#   "tz", "weather"?, "daylight"?}
 # weather: {"lat", "lon" (rounded to 2 decimals, about 1 km), "f": true for degrees Fahrenheit}
+# daylight: {"lat", "lon"} with the length of the day on; off by default, and then left out
 # person: {"src": "dexcom" | "libre" | "ns", "name": one letter,
 #   dexcom: "user", "pass", "region" (eu | us);  libre: "user", "pass", "idx" (which followed person);
 #   ns: "url", "token";  optional "backup": {"url", "token"}, a Nightscout site asked when the
@@ -115,6 +116,20 @@ def weather(new, old):
     return {"lat": lat, "lon": lon, "f": f}
 
 
+def daylight(new, places):
+    """None (off) or {lat, lon}. Without a place in new it takes the first of places that has one
+    (the weather's, or the stored one)."""
+    if new is None:
+        return None
+    if not isinstance(new, dict):
+        raise ValueError("daylight must be an object or null")
+    for p in [new] + places:
+        if isinstance(p, dict) and "lat" in p:
+            return {"lat": round(number(p["lat"], "lat", -90, 90), 2),
+                    "lon": round(number(p.get("lon"), "lon", -180, 180), 2)}
+    raise ValueError("daylight needs a place")
+
+
 def check(incoming, old):
     """The settings to keep, from what the WebApp sent and what the mug had; ValueError if
     anything is wrong (then nothing changes). Empty secrets keep the stored ones."""
@@ -159,7 +174,11 @@ def check(incoming, old):
              "nightBright": night_bright, "nightClock": night_clock, "eyes": eyes}
     if tz is not None:
         value["tz"] = tz
-    w = weather(incoming.get("weather", old.get("weather")), old.get("weather"))
+    was, had = old.get("weather"), old.get("daylight")
+    w = weather(incoming.get("weather", was), was or had)
     if w is not None:
         value["weather"] = w
+    d = daylight(incoming.get("daylight", had), [incoming.get("weather"), had, was])
+    if d is not None:
+        value["daylight"] = d
     return value

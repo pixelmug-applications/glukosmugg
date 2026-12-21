@@ -22,6 +22,7 @@ import graph  # noqa: E402
 import views  # noqa: E402
 import weather  # noqa: E402
 import drink  # noqa: E402
+import sun  # noqa: E402
 
 OUT = os.path.join(ROOT, "docs", "images")
 NOW = 1796100000000          # epoch ms; any fixed time will do
@@ -214,11 +215,15 @@ def main():
 
     # ---------------------------------------------------------------- the other views
     when = (DAY, 14 * 60 + 35)
+    light = sun.Light(59.33, 18.07)
+    light.set_day(DAY)
     tiles = []
     for name, sub, draw in (
         ("Weather", "a tap shows it, with the time", lambda: weather.draw(8, "partly", "14", "14:35")),
         ("Snow", "sun, moon, clouds, fog, rain, snow, thunder", lambda: weather.draw(8, "snow", "-6", "07:05")),
         ("Time in range", "share of the last 6 hours in range", lambda: views.tir(mixed, 70, 180, False, when, None)),
+        ("Length of the day", "by turns with the clock and the change",
+         lambda: views.tir(mixed, 70, 180, False, when, None, light.row(sun.CLOCK_F))),
         ("Hot drink", "the mug's own sensor, with new firmware", lambda: drink.draw(9, 64.0, "64", "14:35")),
     ):
         fresh()
