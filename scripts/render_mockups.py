@@ -38,6 +38,12 @@ FONT = {
     "E": ("111", "1..", "11.", "1..", "111"),
     "U": ("1.1", "1.1", "1.1", "1.1", "111"),
     "P": ("11.", "1.1", "11.", "1..", "1.."),
+    "L": ("1..", "1..", "1..", "1..", "111"),
+    "O": ("111", "1.1", "1.1", "1.1", "111"),
+    "G": ("111", "1..", "1.1", "1.1", "111"),
+    "I": ("111", ".1.", ".1.", ".1.", "111"),
+    "R": ("11.", "1.1", "11.", "1.1", "1.1"),
+    "?": ("111", "..1", ".1.", "...", ".1."),
 }
 
 LED = 13                     # pixels per LED in the pictures
@@ -162,7 +168,7 @@ def fresh():
 
 def settle(readings, frames=None, stale=False, shades=False, **kw):
     """Draws until the bars have grown in (and the forecast is on), returns the pixels."""
-    for _ in range(frames or graph.SLIDE_F + 6):
+    for _ in range(frames or graph.SLIDE_F + 30):      # past the light that runs along a new curve
         graph.draw(readings, stale, 70, 180, "mmol", 0.55, 0.0, None, **kw)
         graph._blink_at = graph._frame + 10 ** 6
         if not shades:
@@ -201,10 +207,10 @@ def main():
     fresh()
     tiles.append(caption(mug(settle(steady)), "In range", "green bars, a calm face"))
     fresh()
-    px = settle(steady, frames=graph.SLIDE_F + 4, shades=True)
+    px = settle(steady, frames=graph.SLIDE_F + 30, shades=True)
     tiles.append(caption(mug(px), "Steady in range", "now and then the sunglasses come on"))
     fresh()
-    tiles.append(caption(mug(settle(rising)), "High and rising", "yellow above the range"))
+    tiles.append(caption(mug(settle(rising)), "High and rising", "amber above the range"))
     fresh()
     tiles.append(caption(mug(settle(falling)), "Low and falling", "red below the range"))
     fresh()
@@ -236,7 +242,7 @@ def main():
         graph.draw(steady, False, 70, 180, "mmol", 0.55, 1.0, (DAY, 23 * 60 + 12))
     tiles.append(caption(mug(pixels()), "Night clock", "dimmed, with the value under the time"))
     fresh()
-    micropyxel.cls(0)
+    graph.set_night(0.0)
     graph.message("SETUP")
     tiles.append(caption(mug(pixels()), "SETUP", "before the login is saved from the phone"))
     sheet(tiles, 3, os.path.join(OUT, "views.png"))
@@ -248,6 +254,33 @@ def main():
         graph.set_eyes(i)
         tiles.append(caption(mug(settle(steady)), name))
     sheet(tiles, 3, os.path.join(OUT, "eyes.png"))
+
+    # ---------------------------------------------------------------- the refined style
+    graph.set_style(True)
+    tiles = []
+    for name, readings, stale in (("In range", in_range, False), ("High and rising", rising, False),
+                                  ("Low", falling, False), ("Old value", in_range, True)):
+        fresh()
+        tiles.append(caption(mug(settle(readings, frames=60, stale=stale)), name))
+    sheet(tiles, 4, os.path.join(OUT, "refined.png"), 0.42)
+
+    # ---------------------------------------------------------------- the start and a new value, animated
+    fresh()
+    frames = []
+    for _ in range(48):
+        graph.message("WAIT")
+        frames.append(mug(pixels()))
+    newer = in_range[1:] + [(NOW + 5 * MIN, 7.9 * MG)]
+    for readings, n in ((in_range, 45), (newer, 45)):
+        for f in range(n):
+            graph.draw(readings, False, 70, 180, "mmol", min(1.0, f / 60), 0.0, None)
+            frames.append(mug(pixels()))
+    graph.set_style(False)
+    small = [fr.resize((fr.width * 2 // 5, fr.height * 2 // 5), Image.LANCZOS)
+             .quantize(256, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE) for fr in frames]
+    path = os.path.join(OUT, "start.gif")
+    small[0].save(path, save_all=True, append_images=small[1:], duration=100, loop=0, optimize=True)
+    print("wrote", os.path.relpath(path, ROOT))
 
     # ---------------------------------------------------------------- one view into the next, animated
     fresh()

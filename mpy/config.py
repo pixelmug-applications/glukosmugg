@@ -3,7 +3,7 @@
 #
 # stored settings: {"people": [person, person?], "unit", "low", "high" (mg/dL), "seeThrough",
 #   "night", "nightStart", "nightEnd", "nightBright", "nightClock", "eyes" (0 blue, 1 green, 2 brown),
-#   "tz", "weather"?, "daylight"?, "steep"?}
+#   "refined" (true: without the face and its friends), "tz", "weather"?, "daylight"?, "steep"?}
 # weather: {"lat", "lon" (rounded to 2 decimals, about 1 km), "f": true for degrees Fahrenheit}
 # daylight: {"lat", "lon"} with the length of the day on; off by default, and then left out
 # steep: the tea timer's minutes, 1-10, with it on; off by default, and then left out
@@ -160,6 +160,9 @@ def check(incoming, old):
         raise ValueError("nightClock must be true or false")
     night_bright = int(number(incoming.get("nightBright", old.get("nightBright", graph.NIGHT_BRIGHT)), "nightBright", 0, 100))
     eyes = int(number(incoming.get("eyes", old.get("eyes", 0)), "eyes", 0, 2))
+    refined = incoming.get("refined", old.get("refined", False))
+    if refined not in (True, False):
+        raise ValueError("refined must be true or false")
     tz = incoming.get("tz", old.get("tz"))
     if tz is not None:
         if not isinstance(tz, dict) or tz.get("rule") not in ("eu", "us", "none"):
@@ -172,7 +175,7 @@ def check(incoming, old):
         raise ValueError("low must be below high")
     value = {"people": people, "unit": unit, "low": low, "high": high, "seeThrough": int(see),
              "night": night, "nightStart": night_start, "nightEnd": night_end,
-             "nightBright": night_bright, "nightClock": night_clock, "eyes": eyes}
+             "nightBright": night_bright, "nightClock": night_clock, "eyes": eyes, "refined": bool(refined)}
     if tz is not None:
         value["tz"] = tz
     was, had = old.get("weather"), old.get("daylight")

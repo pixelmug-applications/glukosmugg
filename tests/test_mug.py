@@ -25,6 +25,7 @@ import micropyxel  # noqa: E402  (stub)
 import requests  # noqa: E402  (stub)
 import look  # noqa: E402
 import newyear  # noqa: E402
+import theme  # noqa: E402
 
 MINUTE = 60000
 NOW = 1796100000000           # a synced clock, epoch ms
@@ -84,6 +85,7 @@ class MugTest(unittest.TestCase):
         requests.calls.clear()
         requests.handler = None
         self.m = load_main()
+        self.m["held"] = self.m["HOLD_F"]          # past the start picture
         self.addCleanup(setattr, look, "TURN_F", look.TURN_F)
         look.TURN_F = 0                          # views change at once; the slide has its own tests
 
@@ -245,9 +247,10 @@ class MugTest(unittest.TestCase):
             self.assertEqual(feed.next_fetch - CLOCK["ticks"], feeds.START_RETRY_MS)
             micropyxel.texts.clear()
             self.m["draw"](None)
-            words.append(micropyxel.texts[-1][2])
+            words.append(micropyxel.texts[-1][2] if micropyxel.texts else "picture")
+            self.assertGreater(sum(1 for c in micropyxel.frame if c), 3)
             CLOCK["ticks"] = feed.next_fetch
-        self.assertEqual(set(words[:-1]), {"WAIT"})        # amber while the mug may be joining Wi-Fi
+        self.assertEqual(set(words[:-1]), {"picture"})     # calm while the mug may be joining Wi-Fi
         self.assertEqual(words[-1], "ERROR")                # then red, after about two minutes
         self.m["fetch"]()
         self.assertEqual(self.m["feeds"][0].next_fetch - CLOCK["ticks"], feeds.RETRY_MS[0])  # normal back-off
@@ -337,14 +340,14 @@ class MugTest(unittest.TestCase):
             readings = self.series(last)
             self.frames(readings, 30)
             if mood == "smile":                                  # two hours in range: brown shades
-                top = [micropyxel.frame[y * 32 + x] for y in (1, 2) for x in range(32)]
+                top = [micropyxel.frame[y * 32 + x] for y in (2, 3) for x in range(32)]
                 self.assertEqual(top.count(graph.SHADES_COL), 9)
                 self.assertNotEqual(micropyxel.palette[graph.SHADES_COL], micropyxel.palette[graph.EYE])
             graph._shades_at = -graph.SHADES_F                   # shades off
             self.frames(readings, 1)
-            face = [micropyxel.frame[y * 32 + x] for y in range(7) for x in range(32)]
+            face = [micropyxel.frame[y * 32 + x] for y in range(8) for x in range(32)]
             self.assertIn(graph.EYE, face, mood)
-            mouth = [micropyxel.frame[y * 32 + x] for y in (4, 5) for x in range(32)]
+            mouth = [micropyxel.frame[y * 32 + x] for y in (5, 6) for x in range(32)]
             self.assertIn(graph.SKIN, mouth, mood)
         graph.reset()
         self.frames(self.series(120), 30, stale=True)            # an old value: all grey
@@ -401,17 +404,18 @@ class MugTest(unittest.TestCase):
         right = lambda rows, cols: [micropyxel.frame[y * 32 + x] for y in rows for x in cols]
         micropyxel.cls(0)
         weather.draw(5, "sun", "21", "14:35")
-        self.assertIn(graph.GRAY, right(range(0, 5), range(15, 32)))     # the time, top right
-        self.assertIn(graph.WHITE, right(range(6, 16), range(15, 32)))   # the temperature under it
+        self.assertIn(graph.DIM, right(range(1, 6), range(15, 32)))     # the time, top right
+        self.assertIn(graph.WHITE, right(range(7, 15), range(15, 32)))   # the temperature under it
         micropyxel.cls(0)
         readings = [(NOW - i * 5 * MINUTE, v) for i, v in enumerate([60] * 6 + [130] * 50 + [240] * 16)][::-1]
         graph.views.tir(readings, 70, 180, False, self.at(2026, 12, 2, 14 * 60 + 35))
-        self.assertIn(graph.GRAY, right(range(11, 16), range(1, 29)))    # the time under the share
-        bar = [micropyxel.frame[y * 32 + 31] for y in range(16)]
-        self.assertEqual((bar[15], bar[8], bar[0]), (graph.RED, 4, 6))   # low, in range, high
+        self.assertIn(graph.DIM, right(range(10, 15), range(1, 29)))    # the time under the share
+        bar = [micropyxel.frame[y * 32 + 30] for y in range(16)]
+        self.assertEqual((bar[14], bar[8], bar[1]), (graph.RED, 4, 6))   # low, in range, high
+        self.assertEqual((bar[15], bar[0]), (graph.BG, graph.BG))        # with a free row at both ends
         micropyxel.cls(0)
         graph.views.tir(readings, 70, 180)                               # no clock: as before
-        self.assertEqual(micropyxel.frame[15 * 32 + 1], graph.RED)
+        self.assertEqual(micropyxel.frame[14 * 32 + 2], graph.RED)
 
     def test_tipping_the_mug_pours_sand_and_the_bars_grow_back(self):
         graph, m, gs = self.motion()
@@ -428,7 +432,7 @@ class MugTest(unittest.TestCase):
         for _ in range(6):
             self.frames(readings, 1)
         self.assertNotEqual(micropyxel.frame, before)
-        mouth = [micropyxel.frame[y * 32 + x] for y in (4, 5) for x in range(32)]
+        mouth = [micropyxel.frame[y * 32 + x] for y in (5, 6) for x in range(32)]
         self.assertGreaterEqual(mouth.count(graph.SKIN), 6)      # the gaping mouth
         gs.accel[:] = [0.0, 0.0, 1.0]
         gs.events = gs.EVENT_TAP                                 # setting it down: not a tap
@@ -542,8 +546,8 @@ class MugTest(unittest.TestCase):
         graph._newest = readings[-1][0]
         graph.draw(readings, False, 70, 180, "mmol")
         self.assertEqual(graph.view(), "tir")
-        bar = [micropyxel.frame[15 * 32 + x] for x in range(1, 32)]
-        self.assertEqual((bar.count(graph.RED), bar.count(4), bar.count(6)), (3, 25, 3))
+        bar = [micropyxel.frame[14 * 32 + x] for x in range(1, 32)]
+        self.assertEqual((bar.count(graph.RED), bar.count(4), bar.count(6)), (3, 23, 3))
 
     # ------------------------------------------------------------ the look
     def test_the_pixel_above_a_bar_shows_what_is_left_over(self):
@@ -567,17 +571,173 @@ class MugTest(unittest.TestCase):
 
     def test_the_fill_is_darker_than_the_edge_and_fades_downward(self):
         graph = self.m["graph"]
-        for zone in range(3):
+        for zone in range(theme.TONES):
             green = [(c >> 16) + ((c >> 8) & 255) + (c & 255) for c in
                      graph.PALETTE[graph.GRAD + zone * graph.GRAD_STEPS:graph.GRAD + (zone + 1) * graph.GRAD_STEPS]]
             self.assertEqual(green, sorted(green))
-        self.assertLess(2 * len(graph.PALETTE) + len(newyear.GOLDS), 255)   # what the display holds
+        self.assertLess(graph.FREE + len(newyear.GOLDS), 255)   # what the display holds
 
-    def test_a_large_text_is_as_wide_as_before_and_complete(self):
-        for ch, rows in look.BIG.items():
-            with self.subTest(ch=ch):
-                self.assertEqual(len(rows), 10)
-                self.assertEqual({len(r) for r in rows}, {2 * len(self.m["graph"].FONT[ch][0])})
+    def test_every_digit_is_complete_and_the_widest_texts_fit(self):
+        for font, rows in ((look.MID, 7), (look.BIG, 8)):
+            for ch, (w, bits) in font.items():
+                self.assertEqual(len(bits), w * rows, ch)
+                self.assertLessEqual(set(bits), set("1ab."), ch)
+        for txt in ("22.2", "20.0", "400"):
+            self.assertLessEqual(look.width(txt, look.MID) + self.m["graph"].FACE_W + 2, 31)   # face and value
+            self.assertLessEqual(look.width(txt, look.BIG) + 7, 31)                            # value and arrow
+        self.assertLessEqual(look.width("100%", look.BIG), 28)                                 # beside the bar
+        self.assertLessEqual(look.width("00:00", look.BIG), 31)
+
+    def test_the_digits_have_soft_edges_in_their_own_colour(self):
+        self.frames(self.series(120), 20)
+        soft = {theme.AA + 2 * theme.WHITE, theme.AA + 2 * theme.WHITE + 1}
+        self.assertTrue(soft & set(micropyxel.frame))
+        r, g, b = (micropyxel.palette[theme.AA + 2 * theme.WHITE + 1] >> k & 255 for k in (16, 8, 0))
+        self.assertTrue(100 < r < 150 and r > g > b)              # half of the warm white
+
+    def test_the_curve_warms_toward_the_high_limit_only(self):
+        self.assertEqual([theme.tone(v, 70, 180) for v in (60, 70, 75, 120, 161, 163, 172, 180, 181)],
+                         [0, 1, 1, 1, 1, 3, 4, 4, 2])
+        top = lambda i: theme.PALETTE[theme.TOPS[i]] >> 16         # how red: from emerald to amber
+        self.assertTrue(top(1) < top(3) < top(4) < top(2))
+
+    def test_a_growing_bar_has_its_values_colour(self):
+        graph = self.m["graph"]
+        self.frames(self.series(120), 1)                          # every bar grows from the bottom
+        red = set(range(graph.GRAD, graph.GRAD + graph.GRAD_STEPS)) | set(range(graph.EDGE, graph.EDGE + 4)) | {graph.RED}
+        self.assertFalse(red & set(micropyxel.frame))
+
+    def test_a_light_runs_along_a_new_curve_once(self):
+        graph = self.m["graph"]
+        lit = lambda: [x for y in range(16) for x in range(32)
+                       if graph.GLINT <= micropyxel.frame[y * 32 + x] < graph.GLINT + theme.TONES]
+        readings, at = self.series(120), []
+        for _ in range(60):
+            self.frames(readings, 1)
+            at.append(max(lit() or [0]))
+        seen = [x for x in at if x]
+        self.assertEqual(seen, sorted(seen))
+        self.assertTrue(len(seen) < 20 and seen[-1] == graph.DATA_W, seen)
+        readings = readings[1:] + [(NOW + 5 * MINUTE, 121)]
+        for _ in range(30):
+            self.frames(readings, 1, True)
+            self.assertEqual(lit(), [])                           # not over an old value
+
+    def test_only_the_digits_that_changed_roll_over(self):
+        self.addCleanup(look.clear)
+        def shot(f, s, v, who=None):
+            micropyxel.cls(0)
+            look.value(f, 2, 1, s, v, 8, who)
+            return list(micropyxel.frame)
+        look.clear()
+        before = shot(0, "7.0", 126)
+        self.assertEqual(shot(1, "7.0", 126), before)
+        left = lambda f: [f[y * 32 + x] for y in range(16) for x in range(8)]
+        moving = [shot(2 + k, "7.2", 130) for k in range(look.ROLL_F + 1)]
+        for f in moving:
+            self.assertEqual(left(f), left(before))               # "7." stands still
+            self.assertEqual(set(f[:32] + f[8 * 32:]), {0})       # nothing outside the digits' rows
+        self.assertNotIn(moving[4], (before, moving[-1]))
+        look.clear()
+        self.assertEqual(shot(50, "7.2", 130), moving[-1])        # and it ends as the plain value
+        self.assertEqual(shot(51, "12.4", 223, 1), shot(80, "12.4", 223, 1))    # another person's just appears
+        shot(90, "9.9", 178, 1)
+        for k in range(12):
+            shot(91 + k, "10.1", 182, 1)                          # one digit more
+
+    # ------------------------------------------------------------ the refined style
+    def test_the_refined_style_shows_the_value_an_arrow_and_the_curve(self):
+        graph = self.m["graph"]
+        self.login()
+        self.assertEqual(self.m["read_state"]()["e"], 0)          # playful by default
+        self.send({"refined": True, "eyes": 2})
+        self.addCleanup(graph.set_style, False)
+        self.assertEqual(self.m["read_state"]()["e"], 6)
+        self.send({"low": 80})
+        self.assertTrue(self.m["settings"]["refined"])            # kept
+        rising = [(NOW - (71 - i) * 5 * MINUTE, 110 if i < 68 else 110 + (i - 67) * 12) for i in range(72)]
+        when = self.at(2026, 12, 24, 600)                         # Christmas Eve: no hat, no snow, no critter
+        seen = set()
+        for _ in range(900):
+            graph.draw(rising, False, 70, 180, "mmol", 0.5, 0.0, when)
+            if graph.view() == "graph":
+                seen |= set(micropyxel.frame)
+        self.assertFalse({graph.SKIN, graph.EYE, graph.SHADES_COL, graph.PINK, graph.RED} & seen)
+        self.assertIn(graph.WHITE, seen)
+        graph.reset()
+        self.frames(rising, 20)
+        arrow = [micropyxel.frame[y * 32 + x] for y in range(2, 7) for x in range(18, 31)]
+        self.assertGreaterEqual(arrow.count(4), 9)                # rising
+        graph.draw(rising, True, 70, 180, "mmol")
+        self.assertNotIn(graph.WHITE, micropyxel.frame)           # old: grey, without an arrow
+        self.assertNotIn(4, micropyxel.frame[2 * 32:4 * 32])
+        self.send({"refined": False})
+        self.assertEqual(self.m["read_state"]()["e"], 2)
+        with self.assertRaises(ValueError):
+            self.send({"refined": 7})
+
+    # ------------------------------------------------------------ the start picture
+    def test_the_start_picture_runs_before_the_first_question(self):
+        self.login()
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["held"] = 0
+        self.m["feeds"][0].next_fetch, self.m["feeds"][0].now = None, False
+        requests.calls.clear()
+        shots = set()
+        for _ in range(self.m["HOLD_F"]):
+            self.m["feeds"][0].readings = []
+            self.m["update"](None)
+            self.m["draw"](None)
+            shots.add(tuple(micropyxel.frame))
+            self.assertEqual(micropyxel.texts, [])                # no word
+        self.assertEqual(requests.calls, [])
+        self.assertGreater(len(shots), 20)                        # it moves
+        self.m["update"](None)
+        self.assertTrue(requests.calls)
+        self.m["draw"](None)
+        self.assertNotIn("splash", sys.modules)                   # its memory is free again
+        self.assertIn(self.m["graph"].WHITE, micropyxel.frame)
+
+    def test_the_start_picture_may_fail(self):
+        graph = self.m["graph"]
+        sys.modules["splash"] = None                              # "no memory": the import fails
+        self.addCleanup(sys.modules.pop, "splash", None)
+        self.addCleanup(setattr, graph, "_splash", None)
+        graph._splash = None
+        graph.message("WAIT")
+        self.assertEqual(micropyxel.texts[0][2], "WAIT")
+        self.frames(self.series(120), 3)
+        self.assertIn(graph.WHITE, micropyxel.frame)
+
+    def test_every_status_word_has_its_picture(self):
+        graph = self.m["graph"]
+        for word, col in (("SETUP", graph.AMBER), ("LOGIN?", graph.RED), ("ERROR", graph.RED)):
+            graph.message(word, col)
+            self.assertEqual(micropyxel.texts[0][2:], (word, graph.LIGHT))
+            self.assertIn(col, micropyxel.frame)
+            self.assertEqual(set(micropyxel.frame[:32]), {0})     # a free row at the top
+
+    # ------------------------------------------------------------ evening
+    def test_the_light_grows_warmer_before_the_night(self):
+        import clock
+        graph = self.m["graph"]
+        self.assertEqual([clock.evening_level(m) for m in (12 * 60, 21 * 60, 21 * 60 + 30, 22 * 60, 23 * 60, 6 * 60, 7 * 60 + 5)],
+                         [0.0, 0.0, 0.5, 1.0, 1.0, 0.0, 0.0])
+        self.assertEqual(clock.evening_level(21 * 60 + 59, 22 * 60, 22 * 60), 0.0)     # no night
+        self.login()
+        blue = lambda: micropyxel.palette[graph.WHITE] & 255
+        red = lambda: micropyxel.palette[graph.WHITE] >> 16
+        self.addCleanup(graph.set_evening, 0.0)
+        steps = []
+        for level in (0.0, 0.5, 1.0):
+            graph.set_evening(level)
+            graph.set_night(0.0)
+            steps.append((red(), blue()))
+        self.assertEqual(steps, sorted(steps, reverse=True))
+        self.assertGreater(steps[2][0], 200)                      # still bright ...
+        self.assertLess(steps[2][1] / steps[2][0], 0.5)           # ... but with little blue
+        self.m["settings"]["night"] = False
+        self.assertEqual(self.m["evening_level"](self.at(2026, 12, 2, 21 * 60 + 50)), 0.0)
 
     def test_one_view_slides_into_the_next(self):
         graph = self.m["graph"]
@@ -673,8 +833,8 @@ class MugTest(unittest.TestCase):
         graph = self.m["graph"]
         readings = self.series(120)
         graph.draw(readings, False, 70, 180, "mmol", None, 1.0)
-        self.assertEqual(graph._bright, 40)
-        self.assertEqual(micropyxel.palette[graph.WHITE], graph._shaded(graph.PALETTE[graph.WHITE], 40))
+        self.assertEqual(theme.bright(), 40)
+        self.assertEqual(micropyxel.palette[graph.WHITE] >> 16, graph._shaded(graph.PALETTE[graph.WHITE], 40) >> 16)
         states = set()
         for _ in range(130 * graph.FPS):
             graph.draw(readings, False, 70, 180, "mmol", None, 1.0)
@@ -683,7 +843,7 @@ class MugTest(unittest.TestCase):
         graph.draw(readings, False, 70, 180, "mmol", None, 0.4)   # morning ramp passes 0.5
         self.assertEqual(graph._eyes_state(False)[0], "wake")
         graph.draw(readings, False, 70, 180, "mmol", None, 0.0)
-        self.assertEqual(graph._bright, 100)
+        self.assertEqual(theme.bright(), 100)
 
     def test_local_time_follows_summer_time(self):
         clock = self.m["clock"]
@@ -727,7 +887,7 @@ class MugTest(unittest.TestCase):
         self.assertEqual(self.m["read_state"]()["night"], [1, 23 * 60 + 30, 6 * 60, 10, 1])
         graph = self.m["graph"]
         graph.draw(self.series(120), False, 70, 180, "mmol", None, self.m["night_level"]())
-        self.assertEqual(graph._bright, 10)                        # the chosen night brightness
+        self.assertEqual(theme.bright(), 10)                        # the chosen night brightness
         for bad in ({"night": "yes"}, {"tz": {"std": 60, "dst": 120, "rule": "mars"}},
                     {"tz": {"std": 9999, "dst": 120, "rule": "eu"}}, {"nightStart": 1440},
                     {"nightEnd": -1}, {"nightBright": 101}):
@@ -959,11 +1119,11 @@ class MugTest(unittest.TestCase):
         graph._view_at = graph._frame - graph.GRAPH_F                # jump to the large number
         graph.draw(readings, False, 70, 180, "mmol", None, 0.0, when)
         self.assertEqual(graph.view(), "big")
-        lower = micropyxel.frame[11 * 32:]
-        self.assertIn(graph.GRAY, lower)                             # the time, small and grey
+        lower = micropyxel.frame[10 * 32:]
+        self.assertIn(graph.DIM, lower)                              # the time, small and faint
         self.assertNotIn(graph.WHITE, lower)                         # the number stays above it
         graph.draw(readings, False, 70, 180, "mmol", None, 0.0, None)   # no clock: as before
-        self.assertNotIn(graph.GRAY, micropyxel.frame[11 * 32:])
+        self.assertNotIn(graph.DIM, micropyxel.frame)
 
     def test_night_clock_replaces_the_graph_at_night(self):
         graph = self.m["graph"]

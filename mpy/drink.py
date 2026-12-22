@@ -116,7 +116,7 @@ CUP = ("lllllllll..",          # w white, l light, g grey, d dark: lit from the 
        "lllllgggd..",
        ".llllggd...",
        "..gggdd....")
-CUP_X, CUP_Y = 1, 8
+CUP_X, CUP_Y = 2, 7
 WISPS = {"hot": (2, 5, 8), "warm": (3, 6), "cold": ()}   # steam columns, counted from CUP_X
 WAVE = (0, 0, 1, 1, 0, 0, -1, -1)                         # each wisp sways as it rises
 

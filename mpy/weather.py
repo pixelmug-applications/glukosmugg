@@ -179,7 +179,7 @@ def _moon(g, frame):
             g.pyxel.pset(sx, sy, g.WHITE if (frame // 6 + i) % 3 else g.GRAY)
 
 
-def _falling(g, frame, n, speed, col, wobble=False, x0=2, y0=6):
+def _falling(g, frame, n, speed, col, wobble=False, x0=2, y0=7):
     """n drops or flakes falling from under the cloud, each in its own column and phase."""
     for k in range(n):
         x = x0 + (k * 7) % 11
@@ -219,9 +219,9 @@ def draw(frame, what, temp, clock=None, colours=None):
             _cloud(g, 3 - drift, 3, g.GRAY, g.GRAY, g.TRACK)
             _cloud(g, 1 + drift, 7, g.WHITE, g.LIGHT, g.GRAY)
         elif dark:
-            _cloud(g, 1 + drift, 0, g.LIGHT, g.GRAY, g.TRACK)
+            _cloud(g, 1 + drift, 1, g.LIGHT, g.GRAY, g.TRACK)
         else:
-            _cloud(g, 1 + drift, 0, g.WHITE, g.LIGHT, g.GRAY)
+            _cloud(g, 1 + drift, 1, g.WHITE, g.LIGHT, g.GRAY)
         if what == "drizzle":
             _falling(g, frame, 4, 2, g.BLUE)
         elif what == "rain":
