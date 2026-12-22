@@ -48,8 +48,9 @@ import graph
 import store
 
 APP_ID = "GlukosMugg"
-VERSION = "1.19.0"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
+VERSION = "1.20.0"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
 UNIX_2000 = 946684800
+HOLD_F = 30          # the start picture runs for 3 s before the first (blocking) question to a source
 SLEPT_MS = 60000     # the wall clock this far ahead of the app's own ticks: the mug has slept
 
 ble = BleAppService(APP_ID)
@@ -64,6 +65,7 @@ tea = None           # steep.Steep while the tea timer is switched on
 shown = 0            # the person on the display
 last_view = "graph"
 connected = False
+held = 0             # frames of the start picture so far
 mark = None          # (epoch ms, ticks_ms) at the previous frame, to notice a sleep
 days = {}            # local day -> [readings, in range], today and yesterday, for the critter's friend
 counted = 0          # epoch ms of the newest reading counted in days
@@ -101,6 +103,7 @@ def use_settings(value):
     global settings, feeds, shown, sky, light, tea
     settings = value
     graph.set_eyes((value or {}).get("eyes", 0))
+    graph.set_style((value or {}).get("refined", False))
     graph.set_see_through((value or {}).get("seeThrough", graph.SEE_THROUGH))
     graph.set_night_brightness((value or {}).get("nightBright", graph.NIGHT_BRIGHT))
     graph.set_night_clock((value or {}).get("nightClock", True))
@@ -201,6 +204,14 @@ def night_level():
     return clock.night_level(minutes, s.get("nightStart", clock.NIGHT_START), s.get("nightEnd", clock.NIGHT_END))
 
 
+def evening_level(when):
+    """0 by day .. 1 at the end of the hour before the night, while night mode is on: warmer light."""
+    s = settings or {}
+    if when is None or not s.get("night", True) or clock.new_year(when[0], when[1]) or clock.eve(when[0], when[1]):
+        return 0.0
+    return clock.evening_level(when[1], s.get("nightStart", clock.NIGHT_START), s.get("nightEnd", clock.NIGHT_END))
+
+
 def is_stale(feed):
     """True when the newest reading is too old to trust, or its age cannot be told at all."""
     if not feed.readings:
@@ -228,7 +239,8 @@ def _person_state(feed):
 def read_state():
     """The state the settings page shows. Keep it small (STATE_MAX): only what the page uses,
     each person packed as a list (_person_state), night mode as [on, start, end, brightness,
-    clock] with 1/0 for on/off, "s" the see-through percent, "e" the eyes (0 blue, 1 green, 2 brown),
+    clock] with 1/0 for on/off, "s" the see-through percent, "e" the eyes (0 blue, 1 green, 2 brown)
+    plus 4 in the refined style,
     weather as 0 off / 1 on in C / 2 on in F, plus 4 with the length of the day on, plus 8 times the
     tea timer's minutes, "v" the app's version when there is room. Never a password or token."""
     s = settings or {}
@@ -238,7 +250,7 @@ def read_state():
         "low": int(s.get("low", 70)),
         "high": int(s.get("high", 180)),
         "s": s.get("seeThrough", graph.SEE_THROUGH),
-        "e": s.get("eyes", 0),
+        "e": s.get("eyes", 0) + (4 if s.get("refined") else 0),
         "night": [int(s.get("night", True)), s.get("nightStart", clock.NIGHT_START),
                   s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT),
                   int(s.get("nightClock", True))],
@@ -391,16 +403,20 @@ def brew():
 
 
 def update(rt):
+    global held
     woke()
     ble.poll()
     ble.process_pending_config(max_items=1)
+    if cup is not None:
+        cup.poll()
+    if held < HOLD_F and not connected:
+        held += 1                             # Wi-Fi is seldom up yet; a question stops the picture
+        return
     i = due()
     if i is not None:
         fetch(i)
     elif sky is not None and not connected and sky.due():
         sky.fetch()          # glucose first; the weather only when no source is waiting
-    if cup is not None:
-        cup.poll()
 
 
 def start_cup():
@@ -425,6 +441,7 @@ def draw(rt):
     when = today()
     graph.set_light(light if when is not None else None)
     graph.set_count(to_new_year(when))
+    graph.set_evening(evening_level(when))
     if cup is not None and cup.take_jump():
         graph.show("drink")                   # once when it is just right, once when it is cold
     brew()
@@ -449,7 +466,7 @@ def draw(rt):
     elif feed.status == "auth":
         graph.message("LOGIN?", graph.RED)
     elif feed.status == "error" and feeds_mod.starting(feed):
-        graph.message("WAIT")                 # just switched on: Wi-Fi may not be up yet
+        graph.message("WAIT")                 # just switched on: the start picture until Wi-Fi is up
     elif feed.status == "error":
         graph.message("ERROR", graph.RED)
     else:

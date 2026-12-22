@@ -109,6 +109,21 @@ NIGHT_END = 7 * 60
 RAMP = 15                # dims over the 15 minutes before the start, brightens over the 15 after the end
 
 
+EVENING = 60             # the light grows warmer over the hour before the night starts
+
+
+def evening_level(minutes, start=NIGHT_START, end=NIGHT_END):
+    """0 by day, rising to 1 over the EVENING minutes before the night starts; stays 1 during the
+    first half of the night, while night_level takes over. No night, no evening."""
+    length = (end - start) % 1440
+    if length == 0:
+        return 0.0
+    since = (minutes - start + EVENING) % 1440
+    if since < EVENING:
+        return since / EVENING
+    return 1.0 if since < EVENING + length // 2 else 0.0
+
+
 def night_level(minutes, start=NIGHT_START, end=NIGHT_END):
     """0 by day, 1 at night, in between during the ramps. start and end are minutes since local
     midnight; the night may run over midnight. start == end means no night."""

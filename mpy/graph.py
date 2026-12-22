@@ -18,7 +18,7 @@
 #   - every 30 s the graph gives way for 4 s to a large number with a trend arrow and the time
 #     of day under it, and next time to the share of the graph's 6 hours that was in range
 #   - every few minutes a small pink critter walks along the top of the curve, in front of the
-#     face and number: it jumps up steep steps, sleds down steep slopes, rests, waves to the
+#     face: it jumps up steep steps, sleds down steep slopes, rests, waves to the
 #     face, and on the day after a good day meets a friend (critter.py)
 #   - after two hours in range the face puts on brown sunglasses for half a minute
 #   - a tap on the mug shows the drink, the weather and the time in range by turns; tipping it to drink pours the top of the
@@ -52,7 +52,13 @@ import extras
 import clock
 import forecast
 import look
+import theme
 import views
+from look import FONT
+from theme import (AA, AMBER, BASE, BG, BLUE, DIM, EDGE, EDGES, EYE, EYES, FREE, GHOST, GLINT, GRAD,
+                   GRAD_STEPS, GRAY, LIGHT, MINT, NIGHT_BRIGHT, PALETTE, PINK, PULSE, RED, SEE_THROUGH,
+                   SHADE, SHADES_COL, SKIN, SKY, SKY_N, TOPS, TRACK, TRACK_AMBER, WHITE, _mix, _shaded,
+                   set_evening, set_eyes, set_night, set_night_brightness, set_see_through, set_sky)
 
 W, H = 32, 16
 MGDL_PER_MMOL = 18.0182
@@ -62,83 +68,26 @@ STALE_MIN = 16
 TREND_MIN = 10          # compare with a reading at least this many minutes older
 TREND_RATE = 1.0        # mg/dL per minute; Dexcom calls anything slower "flat"
 
-# 0 bg, 1 band, 2 low, 3 lowDim, 4 inrange, 5 inrangeDim, 6 high, 7 highDim, 8 white, 9 gray, 10 amber,
-# 11 blue (Bluetooth connected), 12 light grey (time to the next value), 13 pink (the critter),
-# 14 mint (its friend), 15 near-black grey (the forecast's ghost bars, unlike any measured value)
-BASE = [0x0A0A0E, 0x0E2E16, 0xFF3C3C, 0xF0B48C, 0x3CDC5A, 0x3C8CFF, 0xFAC828, 0x8A4622,
-        0xF5F5F5, 0x787878, 0xFF9500, 0x3C8CFF, 0xB4B4B4, 0xFF8FB0, 0x64E6D2, 0x24242A]
-BG, BAND, RED, SKIN, EYE, SHADES_COL = 0, 1, 2, 3, 5, 7
-WHITE, GRAY, AMBER, BLUE, LIGHT, PINK, MINT, GHOST = 8, 9, 10, 11, 12, 13, 14, 15
-EYES = (0x3C8CFF, 0x3CDC5A, 0xC47A3A)   # blue, green, brown: EYE is set to one of them
 GRAPH_X = 1             # the graph's first column; column 0 holds the countdown bar
 FORECAST_W = 2          # the last two columns hold the forecast ...
 DATA_W = W - GRAPH_X - FORECAST_W   # ... and the 6 hours of readings the 29 before them
 
-ZONES = ("low", "inrange", "high")
-FILL = (0.07, 0.13, 0.21, 0.31, 0.44)   # the fill, from the bottom up, as parts of the zone's colour
-GRAD_STEPS = len(FILL)
-GRAD = len(BASE)        # shade k of zone i is index GRAD + i * GRAD_STEPS + k
-PULSE = GRAD + len(ZONES) * GRAD_STEPS   # the newest top point; its colour changes every frame
-EDGES = (0.08, 0.2, 0.42, 0.7)           # the pixel above a bar: a fifth, two fifths ... of a row
-EDGE = PULSE + 1        # edge k of zone i is index EDGE + i * len(EDGES) + k
-TRACK = EDGE + len(ZONES) * len(EDGES)   # the countdown bar under its tip, and shadows in pictures
-TRACK_AMBER = TRACK + 1                  # the same while a backup source is used
-SKY = TRACK + 2         # four colours from the top down behind the weather, set by set_sky
-SKY_N = 4
-
-
-def _mix(a, b, t):
-    out = 0
-    for shift in (16, 8, 0):
-        ca, cb = (a >> shift) & 255, (b >> shift) & 255
-        out |= int(ca + (cb - ca) * t + 0.5) << shift
-    return out
-
-
-def _gradient(parts):
-    return [_mix(BASE[BG], BASE[full], t) for full in (2, 4, 6) for t in parts]   # red, green, yellow
-
-
-PALETTE = (BASE + _gradient(FILL) + [BASE[4]] + _gradient(EDGES)
-           + [0x3C3C42, 0x5A3400] + [BASE[BG]] * SKY_N)
-
-FONT = {
-    "0": ("111", "101", "101", "101", "111"),
-    "1": ("010", "110", "010", "010", "111"),
-    "2": ("111", "001", "111", "100", "111"),
-    "3": ("111", "001", "111", "001", "111"),
-    "4": ("101", "101", "111", "001", "001"),
-    "5": ("111", "100", "111", "001", "111"),
-    "6": ("111", "100", "111", "101", "111"),
-    "7": ("111", "001", "010", "010", "010"),
-    "8": ("111", "101", "111", "101", "111"),
-    "9": ("111", "101", "111", "001", "111"),
-    ".": ("0", "0", "0", "0", "1"),
-    "-": ("000", "000", "111", "000", "000"),
-    "%": ("101", "001", "010", "100", "101"),
-    ":": ("0", "1", "0", "1", "0"),
-    "+": ("000", "010", "111", "010", "000"),
-    "'": ("1", "1", "0", "0", "0"),
-    "h": ("100", "100", "111", "101", "101"),
-}
 
 ARROWS = {   # 5 x 7, for the large-number view
     1: ("..1..", ".111.", "1.1.1", "..1..", "..1..", "..1..", "..1.."),
     0: (".....", "..1..", "...1.", "11111", "...1.", "..1..", "....."),
     -1: ("..1..", "..1..", "..1..", "..1..", "1.1.1", ".111.", "..1.."),
 }
+SMALL_ARROWS = {   # 5 x 5, beside the value in the refined style
+    1: ("..1..", ".111.", "1.1.1", "..1..", "..1.."),
+    0: ("..1..", "...1.", "11111", "...1.", "..1.."),
+    -1: ("..1..", "..1..", "1.1.1", ".111.", "..1.."),
+}
 ZZZ = ("111", ".1.", "111")
 KINDS = {"critter": PINK, "sled": AMBER, "friend": MINT, "heart": RED}
 SHADES = ("11111", "11.11")   # sunglasses over the eye rows 1-2
 YAWN = (".111.", ".111.")     # an open mouth
 
-
-# Behind the face and number the graph shows through a dark panel. "See-through" is how much of
-# the graph's brightness remains there: 40 % by default, 0 % is a black panel, 100 % no panel.
-# The shaded colours are a second copy of the palette, rebuilt when the setting changes.
-SEE_THROUGH = 40              # percent, default
-SHADE = len(PALETTE)          # colour i behind the panel is index SHADE + i
-_see_through = None
 
 # Timing, in frames (the main loop runs at 10 fps).
 FPS = 10
@@ -153,67 +102,8 @@ SHADES_MIN = 120        # ... after this many minutes in range
 HUM_MIN = 60            # it hums after this many minutes in range
 YAWN_F = 15             # a yawn lasts 1.5 s
 WAKE_F = 30             # the morning wake-up lasts 3 s
-NIGHT_BRIGHT = 40       # brightness at night, percent (a setting)
-
-
-def _shaded(rgb, pct):
-    r, g, b = (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255
-    return ((r * pct // 100) << 16) | ((g * pct // 100) << 8) | (b * pct // 100)
-
-
-_bright = 100           # percent; lower at night
-_night_bright = NIGHT_BRIGHT
-
-
-def _lit(rgb):
-    return _shaded(rgb, _bright)
-
-
-def _apply_palette():
-    pyxel.set_palette([_lit(c) for c in PALETTE], 0)
-    pyxel.set_palette([_shaded(_lit(c), _see_through) for c in PALETTE], SHADE)
-
-
-def set_see_through(pct):
-    """0-100 % of the graph's brightness shown behind the face and number."""
-    global _see_through
-    pct = max(0, min(100, int(pct)))
-    if pct != _see_through:
-        _see_through = pct
-        _apply_palette()
-
-
-def set_eyes(i):
-    # the eye colour: 0 blue, 1 green, 2 brown
-    rgb = EYES[i] if 0 <= i < len(EYES) else EYES[0]
-    if rgb != PALETTE[EYE]:
-        PALETTE[EYE] = rgb
-        if _see_through is not None:
-            _apply_palette()
-
-
-def set_sky(cols):
-    """The four colours behind the weather, from the top down."""
-    if PALETTE[SKY:SKY + SKY_N] != cols:
-        for i in range(SKY_N):
-            PALETTE[SKY + i] = cols[i]
-        _apply_palette()
-
-
-def set_night_brightness(pct):
-    """How bright the display is at night, 0-100 % (0 turns it dark)."""
-    global _night_bright
-    _night_bright = max(0, min(100, int(pct)))
-
-
-def set_night(level):
-    """0 by day .. 1 at night: dims the whole palette toward the night brightness, in 5 % steps."""
-    global _bright
-    level = max(0.0, min(1.0, level))
-    bright = int(round((100 - (100 - _night_bright) * level) / 5)) * 5
-    if bright != _bright:
-        _bright = bright
-        _apply_palette()
+GLINT_SPEED = 2         # a light runs along a new curve, this many columns per frame
+FACE_Y = 1              # one free row above the face and the value
 
 
 # ---------------------------------------------------------------- animation state
@@ -222,7 +112,12 @@ _newest = None          # timestamp of the newest reading seen
 _zone_prev = None       # its zone
 _from = None            # column values when the current slide began (None = from the bottom)
 _to = None              # column values now
+_ti = ()                # and their tones (theme.tone)
+_src = None             # (readings, low, high) they were made from
 _slide_at = -SLIDE_F    # frame the current slide began
+_new_at = -99           # frame the newest value came
+_refined = False        # the refined style: the value and the curve, without the face and its friends
+_splash = None          # splash.py while there is no value to show; False when it does not fit
 _view_at = 0            # frame the graph/number/TIR cycle began
 _eye_y = 1.0            # eye row, gliding toward the trend row
 _blink_at = 40
@@ -259,8 +154,9 @@ def _rand(n):
 def reset():
     global _frame, _newest, _zone_prev, _from, _to, _slide_at, _view_at, _eye_y
     global _blink_at, _glance_at, _glance_dir, _glance_until, _wink_until
-    global _shades_at, _hum, _yawn_at, _night, _wake_at, _who, _tapped
-    _tapped = None
+    global _shades_at, _hum, _yawn_at, _night, _wake_at, _who, _tapped, _new_at
+    global _src
+    _tapped, _new_at, _src = None, -99, None
     _frame, _newest, _zone_prev, _from, _to, _who = 0, None, None, None, None, None
     _slots.clear()
     _slide_at, _view_at, _eye_y = -SLIDE_F, 0, 1.0
@@ -270,8 +166,16 @@ def reset():
     critter.reset()
     extras.reset()
     look.reset()
+    look.clear()
     if _ny:
         _ny.reset()
+
+
+def set_style(refined):
+    """The refined style leaves out the face, the critter, the snow and the notes; a small trend arrow
+    beside the value tells what the eyes would."""
+    global _refined
+    _refined = bool(refined)
 
 
 def set_night_clock(on):
@@ -375,9 +279,7 @@ def set_friend(on):
 
 
 def setup():
-    global _see_through, _bright
-    _see_through, _bright = SEE_THROUGH, 100
-    _apply_palette()
+    theme.setup()
     reset()
 
 
@@ -485,17 +387,17 @@ def _face(x, mood, direction, col, eyes, glance):
     global _eye_y
     target = 1 - direction
     _eye_y += max(-0.25, min(0.25, target - _eye_y))   # glide a row in 4 frames
-    row = int(_eye_y + 0.5)
+    row = FACE_Y + int(_eye_y + 0.5)
     mouth = MOUTHS[mood]
     skin, eye = (GRAY, GRAY) if col == GRAY else (SKIN, EYE)
     if eyes in ("sleep", "yawn") or (eyes == "wake" and _frame < _wake_at + WAKE_F // 2):
         for dx in (0, 1, 3, 4):
-            pyxel.pset(x + dx, 2, skin)                 # closed eyelids
+            pyxel.pset(x + dx, FACE_Y + 2, skin)                 # closed eyelids
         if eyes != "sleep":
             mouth = YAWN
     elif eyes == "shades":
         drop = max(0, 3 - (_frame - _shades_at))     # they slide down into place
-        _glyph(x, 1 - drop, SHADES, SHADES_COL)        # brown, darker than brown eyes
+        _glyph(x, FACE_Y + 1 - drop, SHADES, SHADES_COL)        # brown, darker than brown eyes
     elif eyes in ("wink", "greet"):
         pyxel.pset(x + 1, row, eye)
         pyxel.pset(x + 3, row, skin)                    # the winking eye is shut
@@ -506,7 +408,7 @@ def _face(x, mood, direction, col, eyes, glance):
     for r, line in enumerate(mouth):
         for c in range(FACE_W):
             if line[c] == "1":
-                pyxel.pset(x + c, 4 + r, skin)
+                pyxel.pset(x + c, FACE_Y + 4 + r, skin)
 
 
 def _glyph(x, y, rows, col, sx=1, sy=1):
@@ -519,28 +421,16 @@ def _glyph(x, y, rows, col, sx=1, sy=1):
                         pyxel.pset(x + c * sx + xx, y + r * sy + yy, col)
 
 
-def _text_width(s, sx=1):
-    w = 0
-    for ch in s:
-        g = FONT.get(ch)
-        w += (len(g[0]) if g else 3) * sx + 1
-    return w - 1 if s else 0
+def _text_width(s):
+    return sum(len(FONT[ch][0]) + 1 for ch in s) - 1
 
 
-def _text(x, y, s, col, sx=1, sy=1):
-    if sx == 2 and sy == 2:
-        for ch in s:                                  # large: digits of their own, with round corners
-            g = look.BIG[ch]
-            _glyph(x, y, g, col)
-            x += len(g[0]) + 1
-        return
+def _text(x, y, s, col):
+    """The small digits (3 x 5); the larger ones are look.text's."""
     for ch in s:
-        g = FONT.get(ch)
-        if g is None:
-            x += 3 * sx + 1
-            continue
-        _glyph(x, y, g, col, sx, sy)
-        x += len(g[0]) * sx + 1
+        g = FONT[ch]
+        _glyph(x, y, g, col)
+        x += len(g[0]) + 1
 
 
 def fmt(mgdl, unit):
@@ -567,7 +457,9 @@ def _shown():
     """The column values on screen this frame, part-way through a slide."""
     if _to is None:
         return []
-    t = min(1.0, (_frame - _slide_at) / SLIDE_F)
+    t = (_frame - _slide_at) / SLIDE_F
+    if t >= 1:
+        return _to
     e = 1 - (1 - t) * (1 - t)                         # ease out
     out = []
     for c in range(len(_to)):
@@ -595,17 +487,23 @@ def in_range_minutes(readings, low, high):
 
 def _track(readings, stale, low, high):
     """Notice a new reading: start the slide, and the wink when it brings glucose into range."""
-    global _newest, _zone_prev, _from, _to, _slide_at, _view_at, _wink_until, _shades_at, _hum
-    cols = _columns([v for _, v in readings], DATA_W)
+    global _newest, _zone_prev, _from, _to, _slide_at, _view_at, _wink_until, _shades_at, _hum, _new_at
+    global _ti, _src
+    if _src is not None and _src[0] is readings and _src[1] == low and _src[2] == high:
+        cols = _to                                      # the same values as in the last frame
+    else:
+        cols = _columns([v for _, v in readings], DATA_W)
+        _ti = [1 if v is None else theme.tone(v, low, high) for v in cols]
+        _src = (readings, low, high)
     newest = readings[-1][0] if readings else None
     if newest != _newest:
         if _newest is None:
             _from = None                                # first graph: every bar grows
         else:
-            _from = _shown()
+            _from = list(_shown())
             if _from:
                 _from[-1] = None                        # the newest bar grows from the bottom
-        _slide_at = _frame
+        _slide_at = _new_at = _frame
         _view_at = _frame                               # show the graph while it moves
         if readings:
             z = _zone(readings[-1][1], low, high)
@@ -692,41 +590,38 @@ def show(want):
         _view_at = _frame - shows.index(want) * (GRAPH_F + VIEW_F) - GRAPH_F
 
 
-def _breathe(z, stale):
-    if stale:
-        return
-    period = BREATH_F * (2 if _night >= 0.5 else 1)
-    k = 0.6 + 0.4 * (0.5 + 0.5 * math.cos(2 * math.pi * _frame / period))
-    rgb = _lit(_mix(BASE[BG], BASE[_full(z)], k))
-    pyxel.set_palette([rgb], PULSE)
-    pyxel.set_palette([_shaded(rgb, _see_through)], SHADE + PULSE)
-
-
 def _bars(cols, stale, low, high, edge=True):
     """The curve. edge: also the pixel above each bar (not while the tops are sand)."""
     n = len(cols)
+    light = (_frame - _new_at - SLIDE_F) * GLINT_SPEED      # the light that runs along a new curve
+    if stale or _night >= 0.5:
+        light = -9
     for c in range(n):
         v = cols[c]
         if v is None:
             continue
         x = GRAPH_X + c
-        top = _row(v)
-        z = _zone(v, low, high)
-        zi = ZONES.index(z)
-        base = GRAD + zi * GRAD_STEPS
         up = _height(v)
+        top = H - 1 - int(up)
+        ti = _ti[c]                                    # the value's tone, also while the bar grows
+        base = GRAD + ti * GRAD_STEPS
         k = int((up - int(up)) * (len(EDGES) + 1))
         if edge and k and not (stale and c == n - 1):
-            pyxel.pset(x, top - 1, EDGE + zi * len(EDGES) + k - 1)
+            pyxel.pset(x, top - 1, EDGE + ti * len(EDGES) + k - 1)
         span = H - 1 - top
         for y in range(top + 1, H):
             k = (H - 1 - y) * GRAD_STEPS // span      # 0 at the bottom, brighter upward
             pyxel.pset(x, y, base + min(k, GRAD_STEPS - 1))
-        if c == n - 1:
-            _breathe(z, stale)
-            pyxel.pset(x, top, GRAY if stale else PULSE)
+        if 0 <= light - c < 3:
+            pyxel.pset(x, top, GLINT + ti)
+        elif c < n - 1:
+            pyxel.pset(x, top, TOPS[ti])
+        elif stale:
+            pyxel.pset(x, top, GRAY)
         else:
-            pyxel.pset(x, top, _full(z))
+            period = BREATH_F * (2 if _night >= 0.5 else 1)
+            theme.pulse(ti, 0.6 + 0.4 * (0.5 + 0.5 * math.cos(2 * math.pi * _frame / period)))
+            pyxel.pset(x, top, PULSE)
 
 
 def _now(readings, stale, low, high, unit):
@@ -745,15 +640,32 @@ def _draw_graph(readings, stale, low, high, unit, when):
     cols = _shown()
     sand = _motion is not None and _motion.pouring()
     _bars(cols, stale, low, high, not sand)
-    txt, col, face_col, mood, direction = _now(readings, stale, low, high, unit)
-    width = FACE_W + 2 + _text_width(txt)
-    x = GRAPH_X + (W - GRAPH_X - width) // 2
     if sand:
         _motion.pour(cols)
-        walk, greet = (), False
+    elif _frame >= _slide_at + SLIDE_F:
+        forecast.draw(readings, stale, low, high)
+    txt, col, face_col, mood, direction = _now(readings, stale, low, high, unit)
+    beside = FACE_W + 2 if not _refined else (0 if stale or not readings else 7)    # the face or the arrow
+    width = look.width(txt, look.MID) + beside
+    x = GRAPH_X + (W - GRAPH_X - width) // 2
+    if not _refined:
+        _with_face(cols, sand, x, width, stale, when, mood, direction, face_col)
+        x += beside
     else:
-        if _frame >= _slide_at + SLIDE_F:
-            forecast.draw(readings, stale, low, high)
+        _veil(x - 1, 0, width + 2, FACE_Y + 8)
+        if beside:
+            _glyph(x + width - 5, FACE_Y + 1, SMALL_ARROWS[direction], face_col)
+    if readings:
+        look.value(_frame, x, FACE_Y, txt, readings[-1][1], col, None if _who is None else _who[0])
+    else:
+        look.text(x, FACE_Y, txt, col, look.MID)
+    views.letter(_who, 0)
+
+
+def _with_face(cols, sand, x, width, stale, when, mood, direction, face_col):
+    """The playful style: the face at x, on a panel width columns wide, and what goes on around it."""
+    walk, greet = (), False
+    if not sand:
         tops = [None if v is None else _row(v) for v in cols]
         if extras.snowing(when):
             extras.snow(_frame, tops, GRAPH_X)
@@ -764,10 +676,9 @@ def _draw_graph(readings, stale, low, high, unit, when):
         mood = "smile"
     if sand and not stale:
         mood, eyes, glance = "oh", "open", 0           # gapes at the sand
-    _veil(x - 1, 0, width + 2, 7)   # the graph shows through, dimmed, behind face and number
+    _veil(x - 1, 0, width + 2, FACE_Y + 8)   # the graph shows through, dimmed, behind face and value
     extras.dress(x, when)
     _face(x, mood, direction, face_col, eyes, glance)
-    _text(x + FACE_W + 2, 1, txt, col)
     if eyes == "sleep":
         # a small "z" drifts up beside the face, one row every 4 frames
         zx = max(GRAPH_X, x - 5)
@@ -781,12 +692,11 @@ def _draw_graph(readings, stale, low, high, unit, when):
         for _ in range(3):
             sx = x - 2 + _rand(width + 4)
             sy = _rand(8)
-            if pyxel.pget(sx, sy) in (BG,) or pyxel.pget(sx, sy) >= SHADE:
+            if pyxel.pget(sx, sy) in (BG,) or SHADE <= pyxel.pget(sx, sy) < AA:
                 pyxel.pset(sx, sy, WHITE if _rand(2) else AMBER)
     extras.notes(_frame, x, _hum and not stale and _night < 0.5)
-    for cx, cy, glyph, kind in walk:                    # in front, so it climbs over the face
+    for cx, cy, glyph, kind in walk:                    # under the value, so it stays easy to read
         _glyph(GRAPH_X + cx, cy, glyph, KINDS[kind])
-    views.letter(_who, 0)
 
 
 def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, who=None,
@@ -803,6 +713,8 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
     Call once per frame; draws into the frame and the main loop puts it on the screen."""
     global _frame, _night, _wake_at
     _frame += 1
+    if _splash:
+        _no_splash()
     ny = _newyear(when)
     if ny is not None and ny.trying(_frame):
         night = 0.0                                     # the try-out is always bright
@@ -833,7 +745,7 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
     elif v == "big":
         views.big(readings, stale, low, high, unit, when)
         if when is not None:
-            views.letter(_who, 11)
+            views.letter(_who, 10)
     elif v == "weather":
         _weather.draw(_frame, None if when is None else views.hhmm(when))
     elif v == "drink":
@@ -873,10 +785,33 @@ def _moved():
 
 
 def message(text, col=AMBER):
-    """A short status word in the built-in font (SETUP, LOGIN, ERROR ...)."""
+    """While there is no value: the start picture for WAIT and LOGIN (the first answer is on its
+    way), else a small picture with a short word (splash.py)."""
+    global _splash
     look.reset()
     pyxel.cls(BG)
-    pyxel.text(max(0, (W - len(text) * 4) // 2), 5, text, col)
+    if _splash is None:
+        try:
+            import splash
+            splash.restart()
+            _splash = splash
+        except Exception as e:                         # no memory to compile it: just the word
+            print("no start picture:", repr(e)[:60])
+            _splash = False
+    if _splash:
+        _splash.draw(text, col)
+    else:
+        pyxel.text(max(0, (W - len(text) * 4) // 2), 5, text, col)
+
+
+def _no_splash():
+    """The first value is here: give the start picture's memory back."""
+    global _splash
+    import gc
+    import sys
+    _splash = None
+    sys.modules.pop("splash", None)
+    gc.collect()
 
 
 def ble_dot():

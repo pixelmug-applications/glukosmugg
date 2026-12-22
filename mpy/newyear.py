@@ -186,7 +186,7 @@ def _glows():
     """The year's gold by glow level 0 (dim) .. 6 (white): five shades of its own after graph.py's
     colours, then gold and white."""
     import graph as g
-    base = 2 * g.SHADE
+    base = g.FREE
     pyxel.set_palette(GOLDS, base)
     return (base, base + 1, base + 2, base + 3, base + 4, GOLD, WHITE)
 

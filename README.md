@@ -24,6 +24,13 @@ most other CGM setups: xDrip+, Juggluco, AAPS, Loop, and bridges for Medtronic a
 
 ![The views sliding from one to the next](docs/images/slide.gif)
 
+**Two styles**, chosen on the settings page: *playful* (the default, above) and *refined*, with only the
+value, a small trend arrow and the curve:
+
+![The refined style: in range, high and rising, low, an old value](docs/images/refined.png)
+
+![The start picture becomes the mug, then the first value; a new value rolls in and a light runs along the curve](docs/images/start.gif)
+
 **On a real mug, tapping from the graph to the time in range and the weather:**
 
 ![GlukosMugg on a real PixelMug: the glucose graph with a face and 7.3, then time in range, then the weather](docs/images/mug.gif)
@@ -40,7 +47,10 @@ range, a straight mouth high, a frown low) and its eyes, blue, green or brown as
 the settings page, look up while glucose rises and down while it falls. Everything turns grey when the newest value is older than 16 minutes. Behind the face and number
 the graph shows through a dark panel; how much (40 % by default) is a setting on the settings page.
 The curve is a bright edge over a fill that fades out downward. One row is about 0.7 mmol/L, so the
-pixel above each bar glows by how far the value has come toward the next row.
+pixel above each bar glows by how far the value has come toward the next row. The curve is emerald in
+range, amber above it and coral red below; the last 1 mmol/L (18 mg/dL) under the high limit it warms
+in two steps toward amber. There is no such step toward low, so that red is unmistakable.
+The digits have half-lit corners, which makes their edges smooth.
 The leftmost column is a faint bar with a light tip that rises while the mug waits to
 fetch the next value, and starts empty again after each fetch. The two rightmost columns are a
 **forecast**: faint, near-black grey ghost bars with a light-grey top where glucose would be in
@@ -91,14 +101,15 @@ starts does not count. It needs the drink temperature, so firmware 142 or later.
 
 The display is animated: the face blinks and glances around, sleeps (closed eyes, a rising "z")
 when the value is old, and winks with a short sparkle when a new value brings glucose back into
-range. A new value slides the curve into place and grows the newest bar from the bottom; one view slides into the next over
+range. A new value slides the curve into place and grows the newest bar from the bottom, the digits that
+changed roll over like an odometer, and a faint light runs once along the curve; one view slides into the next over
 half a second, and the newest top point breathes slowly. Every 30 s the graph gives
 way for 4 s to a large number with a trend arrow and the time of day under it, or to the share of the graph's 6 hours spent
 low, in range and high. Nothing flashes or looks like an alarm: the mug has no alarms.
 
-Every 4–8 minutes a small pink critter walks along the top of the curve, slowly uphill and
+In the playful style, every 4–8 minutes a small pink critter walks along the top of the curve, slowly uphill and
 quickly downhill, and sometimes sits down for a rest; it takes about ten seconds and walks in
-front of the face and number. The first walk comes 20 seconds after the app starts. It takes a
+front of the face, behind the number. The first walk comes 20 seconds after the app starts. It takes a
 run-up and jumps up steep steps, rides a sled down steep slopes, and waves to the face as it
 passes, and the face winks back. On the day after a good day (at least 70 % of yesterday's
 readings in range) a mint-green friend comes from the other side and they meet with a heart;
@@ -121,11 +132,12 @@ The settings page has a button to try the show out now.
 
 **Taps and sand** (the mug's motion sensor): a tap on the mug, or on the table beside it, shows
 the drink (while there is a warm one), the weather and the time in range by turns (only the time
-in range without the others); these views show the time of day in small grey digits. Tip the mug to drink and the top of the curve turns into sand: it jumps up and
+in range without the others); these views show the time of day in small faint digits. Tip the mug to drink and the top of the curve turns into sand: it jumps up and
 pours toward the low side while the face gapes, with the number still in front. When the mug has
 stood upright for 1.5 seconds the sand goes and the bars grow back. Setting the mug down after a
 drink does not count as a tap. **Night mode** (on by default, 22:00–07:00 at 40 % brightness; the
-hours and the brightness are settings, 0 % turns the display dark) dims the display, slows the
+hours and the brightness are settings, 0 % turns the display dark) makes the light warmer and a little
+weaker over the hour before it starts, then dims the display, slows the
 face down and lets it yawn; in the morning it wakes with a yawn and a few rays of sun. With
 **Clock at night** on (the default) the night shows a dimmed clock with the glucose value under
 it, in its zone's colour, instead of the graph. The
@@ -230,8 +242,8 @@ the mug → OTA). `/installMPY` and the page's install button switch this on wit
 `talEnableMPSAutoStart` call, for every version of the MPS ID, so it survives the next update.
 `/autostartOff` in the bot, or **Start GlukosMugg when the mug is switched on: No** on the page,
 switches it off, and `/autostart` on again. The app may come up before Wi-Fi and the clock: until
-the first fetch works it shows **WAIT** in amber and tries again every 10 seconds; only after two
-minutes without a value does it say **ERROR** in red.
+the first fetch works it shows the start picture, a curve that becomes a small mug, and tries again
+every 10 seconds; only after two minutes without a value does it show a cloud and **ERROR**.
 
 On older firmware, or with auto-start off, the mug shows its clock: the installed MPS stays on the
 mug but does not start. Start it again in either of two ways; the stored copy starts and the saved
@@ -282,7 +294,9 @@ mpy/critter.py                the critter's walk, jumps, sled, wave and friend
 mpy/extras.py                 snow, hat, flowers and the humming notes
 mpy/newyear.py                the New Year countdown, the year and the fireworks (loaded only then)
 mpy/steep.py                  the tea timer's ring
-mpy/look.py                   the large digits, the slide between views, shaded pictures
+mpy/look.py                   the digits, the value rolling over, the slide between views, shaded pictures
+mpy/theme.py                  every colour, the see-through panel, the evening's and the night's light
+mpy/splash.py                 the start picture and the pictures for SETUP, LOGIN? and ERROR
 mpy/views.py                  large number with the time, time in range, night clock, letter
 mpy/mps.json                  MPS manifest (name, version)
 webapp/                       settings page (Vite), served from GitHub Pages
