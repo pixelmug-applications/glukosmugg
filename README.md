@@ -41,7 +41,7 @@ value, a small trend arrow and the curve:
 
 The mug logs in to the source,
 reads the last 6 hours once per sensor reading (every 5 minutes, 20 s after the
-next reading is due) and draws a 32×16 graph: one bar per column, and at the top a small face
+next reading is due; if it is not there yet, again after 20 s, 30 s, 1, 2 and then every 3 min) and draws a 32×16 graph: one bar per column, and at the top a small face
 and the current value. The face's skin-coloured mouth shows where the value is (a smile in
 range, a straight mouth high, a frown low) and its eyes, blue, green or brown as you choose on
 the settings page, look up while glucose rises and down while it falls. Everything turns grey when the newest value is older than 16 minutes. Behind the face and number
@@ -184,8 +184,8 @@ An older `settings.json` is moved into NVS the first time the new version starts
 | `SETUP` | No login yet: open `/settings` |
 | `LOGIN` | Logging in |
 | graph + number | Working |
-| `LOGIN?` (red) | The source rejected the login or token. The mug stops asking it (repeated wrong passwords lock the account) until new settings are saved; a backup source is still asked |
-| `ERROR` (red) | The source could not be reached; retries after 30 s, 1, 2 and 5 min |
+| `LOGIN?` (red) | The source rejected the login or token. The mug stops asking it (repeated wrong passwords lock the account) until new settings are saved; a login that has worked since the start first gets three more tries over 100 minutes. A backup source is still asked |
+| `ERROR` (red) | The source could not be reached; retries after 15 s, 30 s, 1 min and then every 2 min |
 | amber countdown bar | The values come from the backup source |
 | blue top-left pixel | A phone is connected over Bluetooth |
 
@@ -193,9 +193,14 @@ An older `settings.json` is moved into NVS the first time the new version starts
 mug notices that the clock has moved on, turns a value older than 16 minutes grey at once and asks
 for a new one after 3 seconds, then every 10 seconds for a minute if Wi-Fi is not back yet.
 
-While a phone is connected the mug only polls Bluetooth (an HTTPS call blocks for a few
-seconds), except for one immediate test login when new settings arrive, so the page can say
-whether they work.
+For the first three minutes after a phone has connected the mug only polls Bluetooth (an HTTPS call
+blocks for a few seconds), except for one immediate test login when new settings arrive, so the page
+can say whether they work. After that it asks for values again, also with the page still open.
+
+**The contact with the source:** the settings page shows, under the current value, how it has been
+since the app started: answers, failures and their kind, the longest wait for a new value, the
+Wi-Fi signal, and whether the mug's own clock is off. The mug takes the time from the source's
+answers, so a clock that is off neither greys nor delays the values.
 
 ## Run in Studio
 
@@ -253,8 +258,8 @@ login is still there:
   Python icon appears, with a small blinking triangle pointing down beneath it. Press and hold
   the touch area below the triangle until GlukosMugg starts.
 - **From the phone:** open the same **Open settings** button and tap **Install or start the app
-  on the mug**. Close the page afterwards: while a phone is connected over Bluetooth the mug
-  pauses its glucose checks.
+  on the mug**. Close the page afterwards: for the first three minutes after a phone has
+  connected over Bluetooth the mug pauses its glucose checks.
 
 The mug holds one MPS at a time, so installing another app replaces GlukosMugg.
 
@@ -279,7 +284,7 @@ bot/index.js                  Bubble bot: /bindPixelMug, /installMPY, /settings 
 mpy/__main__.py               main loop, BLE settings service, which person to show
 mpy/config.py                 checks the settings from the page (people, sources, display)
 mpy/feeds.py                  one person's source, backup, readings and polling
-mpy/cgm.py                    what the sources share: errors and the 5-minute grid
+mpy/cgm.py                    what the sources share: errors, the servers' time and the 5-minute grid
 mpy/dexcom.py                 Dexcom Share client (MicroPython)
 mpy/libre.py                  LibreLinkUp client
 mpy/nightscout.py             Nightscout client (reads the text list line by line)
@@ -332,7 +337,10 @@ display:
   weather waits for glucose, and every kind of weather draws inside the display;
 - the drink view stays away on firmware that gives 125 °C, ignores odd readings, shows a cold
   drink once but not one poured out, and reads the sensor every 5 seconds;
-- the mug asks each source at most once per sensor reading, and pauses while a phone is connected;
+- the mug asks once per sensor reading, sooner again only when one is late, and pauses for at most
+  three minutes for a connected phone;
+- every reading is on the display soon, wherever in the five minutes the mug starts, however late
+  the readings are and however wrong its clock is; lost Wi-Fi costs no new login;
 - old values turn grey after 16 minutes, also when the mug's clock is not set yet;
 - the see-through panel follows its setting.
 
@@ -358,8 +366,8 @@ or other doses. Your CGM app or receiver and its alarms always come first.
 **Values can be late, missing or wrong.** The sources upload readings with a delay, the forecast is
 only a straight line through the last 20 minutes, and the mug depends on Wi-Fi and on the
 sources' servers. The mug shows a grey face and number when the newest
-value is older than 16 minutes. It ages values by their own timestamp, or, while its clock is not set yet (for example right
-after a power cut), by the time since the last successful fetch on its own timer, so a value
+value is older than 16 minutes. It ages values by their own timestamp, or, while the time is not known yet (for example right
+after a power cut), by the time since that value came, on its own timer, so a value
 that is not being refreshed still turns grey. It has no alarms and does not warn about highs or lows.
 
 **Privacy.** The logins and tokens go from the settings page to the mug over Bluetooth and are

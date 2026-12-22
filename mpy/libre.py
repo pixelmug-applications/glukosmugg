@@ -19,7 +19,7 @@ import clock
 BASE = "https://api.libreview.io"
 HEADERS = {"Content-Type": "application/json", "Accept": "application/json",
            "product": "llu.android", "version": "4.16.0", "Cache-Control": "no-cache"}
-TIMEOUT = 15
+TIMEOUT = 10
 
 
 def parse_ts(text):
@@ -67,6 +67,7 @@ class LibreLinkUp:
             else:
                 response = requests.post(self.base + path, json=body, headers=headers, timeout=TIMEOUT)
             code, text = response.status_code, response.text
+            cgm.heard(response)
         finally:
             if response is not None:
                 response.close()

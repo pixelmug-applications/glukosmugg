@@ -5,12 +5,15 @@ import json as _json
 calls = []
 headers_seen = []
 handler = None
+date = None         # a function giving the server's time as a Date header, which answers then carry
 
 
 class Response:
     def __init__(self, status_code, text):
         self.status_code = status_code
         self.text = text
+        if date is not None:
+            self.headers = {"Date": date()}
 
     def close(self):
         pass

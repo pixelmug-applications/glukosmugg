@@ -70,6 +70,8 @@ const TEXT = {
     seeThrough: 'See-through behind the number',
     seeHint: 'How much of the graph shows behind the face and number: 0 % is a black panel, 100 % no panel.',
     style: 'Style', stylePlayful: 'Playful', styleRefined: 'Refined',
+    coTitle: 'Contact since the start', coOk: 'answers', coFailed: 'failed', coNone: 'no answer', coServer: 'server error', coLogin: 'login rejected', coOther: 'other', coLongest: 'longest wait for a new value',
+    coWifi: 'Wi-Fi', coGood: 'good', coFair: 'fair', coWeak: 'weak', coClock: 'the mug’s clock is', coFast: 'fast', coSlow: 'slow', coFixed: 'corrected',
     styleHint: 'Refined shows only the value, a small trend arrow and the curve. Playful also has the face, the critter, sunglasses, snow and notes.',
     eyes: 'Eye colour', eyeBlue: 'Blue', eyeGreen: 'Green', eyeBrown: 'Brown',
     eyesHint: 'The colour of the face’s eyes. The mouth is skin-coloured and still shows the range: a smile in range, a straight mouth when high, a frown when low. With an old value the whole face turns grey.',
@@ -147,6 +149,8 @@ const TEXT = {
     seeThrough: 'Genomskinlighet bakom siffran',
     seeHint: 'Hur mycket av kurvan som syns bakom ansiktet och siffran: 0 % är en svart platta, 100 % ingen platta.',
     style: 'Stil', stylePlayful: 'Lekfull', styleRefined: 'Stilren',
+    coTitle: 'Kontakt sedan start', coOk: 'svar', coFailed: 'misslyckade', coNone: 'inget svar', coServer: 'serverfel', coLogin: 'nekad inloggning', coOther: 'annat', coLongest: 'längsta väntan på nytt värde',
+    coWifi: 'Wi-Fi', coGood: 'bra', coFair: 'okej', coWeak: 'svagt', coClock: 'muggens klocka går', coFast: 'före', coSlow: 'efter', coFixed: 'rättas',
     styleHint: 'Stilren visar bara värdet, en liten trendpil och kurvan. Lekfull har också ansiktet, figuren, solglasögonen, snön och noterna.',
     eyes: 'Ögonfärg', eyeBlue: 'Blå', eyeGreen: 'Grön', eyeBrown: 'Brun',
     eyesHint: 'Färgen på ansiktets ögon. Munnen är hudfärgad och visar fortfarande intervallet: ett leende inom intervallet, rak mun när det är högt, sur min när det är lågt. Med ett gammalt värde blir hela ansiktet grått.',
@@ -224,6 +228,8 @@ const TEXT = {
     seeThrough: '数字背景透明度',
     seeHint: '表情和数字后面显示多少曲线：0% 为黑色背景，100% 为无背景。',
     style: '风格', stylePlayful: '活泼', styleRefined: '简约',
+    coTitle: '启动以来的连接', coOk: '次成功', coFailed: '次失败', coNone: '无响应', coServer: '服务器错误', coLogin: '登录被拒', coOther: '其他', coLongest: '等待新数值最长',
+    coWifi: 'Wi-Fi', coGood: '良好', coFair: '一般', coWeak: '较弱', coClock: '杯子时钟', coFast: '偏快', coSlow: '偏慢', coFixed: '已校正',
     styleHint: '简约风格只显示数值、小趋势箭头和曲线。活泼风格还有表情、小家伙、墨镜、雪花和音符。',
     eyes: '眼睛颜色', eyeBlue: '蓝色', eyeGreen: '绿色', eyeBrown: '棕色',
     eyesHint: '表情眼睛的颜色。嘴巴为肤色，仍会显示范围：在范围内微笑，偏高时嘴巴平直，偏低时皱眉。数值过旧时整个表情变为灰色。',
@@ -273,6 +279,7 @@ const statusEl = $('#status');
 const mugLine = $('#mug-line');
 const dot = $('#dot');
 const readingEl = $('#reading');
+const contactEl = $('#contact');
 const keepHint = $('#keep');
 const unitSel = form.elements.unit;
 
@@ -492,6 +499,34 @@ function render(state) {
   }
 }
 
+// How the contact with the first person's source has been since the mug's app started, from the
+// "contact" command: [minutes, answers, no answer, server errors, rejected logins, other errors,
+// longest wait for a new value in minutes, Wi-Fi dBm, seconds the mug's clock is fast]. 1.21 and later.
+async function showContact() {
+  contactEl.hidden = true;
+  let n;
+  try {
+    n = (await client.command('contact', {}))?.n;
+  } catch { return; }                      // an older version on the mug
+  if (!Array.isArray(n)) return;
+  const [up, ok, none, server, login, other, longest, dbm, fast] = n;
+  const span = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`);
+  const why = [[none, t('coNone')], [server, t('coServer')], [login, t('coLogin')], [other, t('coOther')]]
+    .filter(([count]) => count).map(([count, name]) => `${name} ${count}`).join(', ');
+  const failed = none + server + login + other;
+  const parts = [`${t('coTitle')} (${span(up)}): ${ok} ${t('coOk')}`,
+    `${failed} ${t('coFailed')}${why ? ` (${why})` : ''}`, `${t('coLongest')} ${span(longest)}`];
+  if (typeof dbm === 'number' && dbm < 0) {
+    parts.push(`${t('coWifi')} ${dbm} dBm (${dbm >= -65 ? t('coGood') : dbm >= -75 ? t('coFair') : t('coWeak')})`);
+  }
+  if (typeof fast === 'number' && Math.abs(fast) >= 5) {
+    const off = Math.abs(fast) < 120 ? `${Math.abs(fast)} s` : span(Math.round(Math.abs(fast) / 60));
+    parts.push(`${t('coClock')} ${off} ${fast > 0 ? t('coFast') : t('coSlow')} (${t('coFixed')})`);
+  }
+  contactEl.textContent = parts.join(' · ');
+  contactEl.hidden = false;
+}
+
 function setConnected(on) {
   dot.classList.toggle('on', on);
   fields.disabled = !on;
@@ -577,6 +612,7 @@ connectBtn.onclick = async () => {
     setConnected(true);
     say('');
     render(await client.requestSnapshot());
+    showContact();
   } catch (error) {
     setConnected(false);
     say(friendly(error), 'err');

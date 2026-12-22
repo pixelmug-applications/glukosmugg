@@ -3,7 +3,15 @@
 # Every source (dexcom.py, nightscout.py, libre.py) has readings(now=None) returning
 # [(epoch_ms, mg_dl), ...] oldest first, and raises an error with auth = True when the login or
 # token is rejected; the mug then stops asking until new settings arrive.
+#
+# Also the time according to the servers: every answer carries it (the Date header), and the mug's
+# own clock can be off after a restart or a sleep. A clock that is a little fast asks before the
+# reading is there, and one that is 11 minutes fast turns every value grey.
 
+import time
+
+MONTHS = "JanFebMarAprMayJunJulAugSepOctNovDec"
+server = None          # (epoch ms, ticks_ms) from the latest answer; None after a sleep
 STEP = 300000          # the graph draws one reading per 5 minutes
 SPAN = 6 * 3600000     # and 6 hours of them
 
@@ -14,6 +22,33 @@ class CgmError(Exception):
 
 class AuthError(CgmError):
     auth = True
+
+
+def http_date(text):
+    """'Tue, 22 Dec 2026 10:39:05 GMT' -> epoch ms, or None."""
+    import clock
+    try:
+        _, d, mon, y, hms, _ = text.split()
+        h, m, s = hms.split(":")
+        month = MONTHS.index(mon) // 3 + 1
+        return (clock.days_from_civil(int(y), month, int(d)) * 86400
+                + int(h) * 3600 + int(m) * 60 + int(s)) * 1000
+    except (ValueError, AttributeError):
+        return None
+
+
+def heard(response):
+    """Note the server's time from an answer, when the firmware's requests keeps the headers."""
+    global server
+    headers = getattr(response, "headers", None)
+    if not isinstance(headers, dict):
+        return
+    for name in headers:
+        if str(name).lower() == "date":
+            t = http_date(headers[name])
+            if t is not None and t > 1700000000000:
+                server = (t, time.ticks_ms())
+            return
 
 
 def hexdigest(name, text):
