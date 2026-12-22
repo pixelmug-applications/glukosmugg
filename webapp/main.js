@@ -506,7 +506,7 @@ async function showContact() {
   contactEl.hidden = true;
   let n;
   try {
-    n = (await client.command('contact', {}))?.n;
+    n = (await client.command('contact', {}))?.result?.n;      // the mug's answer is inside the library's
   } catch { return; }                      // an older version on the mug
   if (!Array.isArray(n)) return;
   const [up, ok, none, server, login, other, longest, dbm, fast] = n;
