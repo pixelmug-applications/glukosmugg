@@ -470,6 +470,31 @@ class MugTest(unittest.TestCase):
         self.assertTrue(12 <= n[6] <= 18, n)
         self.assertLessEqual(abs(n[8]), 1)                       # the mug's clock is right here
         self.assertLess(len(json.dumps({"n": n})), 100)
+        start = self.m["now_ms"]() // 60000 - 60
+        self.assertTrue(24 <= n[9] - start <= 31, n)             # the wait began before the break
+        self.assertGreater(n[10], 3)
+
+    def test_the_longest_wait_tells_a_late_source_from_a_silent_mug(self):
+        self.login()
+        self.dexcom_live()
+        self.run_mug(20)
+        live = requests.handler
+        got = [None]
+
+        def late(url, body):
+            if "ReadPublisher" not in url:
+                return live(url, body)
+            got[0] = got[0] or live(url, body)
+            return got[0]                                        # answers, but nothing new
+        requests.handler = late
+        self.run_mug(36)
+        requests.handler = live
+        self.run_mug(20)
+        n = self.m["contact"](None, None)["n"]
+        self.assertEqual(sum(n[2:6]), 0)
+        self.assertTrue(34 <= n[6] <= 45, n)
+        self.assertGreaterEqual(n[10], 10)                       # the mug kept asking
+        self.assertTrue(14 <= n[9] - (self.m["now_ms"]() // 60000 - 76) <= 26, n)
 
     # ------------------------------------------------------------ freshness
     def test_old_reading_turns_grey_with_a_clock(self):
