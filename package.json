@@ -10,6 +10,6 @@
   "scripts": {
     "upload-mps": "node scripts/upload-mps.mjs",
     "publish-settings": "scripts/publish-settings-page.sh",
-    "test": "python3 -m unittest discover -s tests && node tests/check-i18n.mjs"
+    "test": "python3 -m unittest discover -s tests && node tests/check-i18n.mjs && node tests/check-contact.mjs"
   }
 }

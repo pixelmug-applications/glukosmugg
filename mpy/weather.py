@@ -12,9 +12,11 @@ import time
 
 import requests
 
+import cgm
+
 URL = ("https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f"
        "&current=temperature_2m,weather_code,is_day")
-TIMEOUT = 15
+TIMEOUT = 10
 EVERY_MS = 30 * 60000          # ask every 30 minutes ...
 RETRY_MS = 5 * 60000           # ... or 5 minutes after a failure
 WAKE_MS = 30000       # after a sleep, wait this long before asking
@@ -73,6 +75,7 @@ class Weather:
         wait = RETRY_MS
         try:
             response = requests.get(URL % (self.lat, self.lon), timeout=TIMEOUT)
+            cgm.heard(response)
             if response.status_code == 200:
                 cur = json.loads(response.text)["current"]
                 self.temp = float(cur["temperature_2m"])

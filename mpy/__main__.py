@@ -32,8 +32,8 @@
 # Studio's device-code updates. They never pass through a server.
 #
 # One loop does everything: BLE is polled every frame; a source is asked (a blocking HTTPS call
-# of a few seconds) only while no phone is connected, plus one immediate test right after new
-# settings arrive so the form can say whether they work.
+# of a few seconds) except during the first minutes after a phone has connected (HOLD_MS), plus one
+# immediate test right after new settings arrive so the form can say whether they work.
 
 import json
 import time
@@ -41,6 +41,7 @@ import time
 import micropyxel as pyxel
 from maopaoBleApp import BleAppService
 
+import cgm
 import clock
 import config
 import feeds as feeds_mod
@@ -48,9 +49,10 @@ import graph
 import store
 
 APP_ID = "GlukosMugg"
-VERSION = "1.20.0"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
+VERSION = "1.21.0"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
 UNIX_2000 = 946684800
 HOLD_F = 30          # the start picture runs for 3 s before the first (blocking) question to a source
+HOLD_MS = 180000     # a phone that connects gets the mug to itself this long, then values are asked for again
 SLEPT_MS = 60000     # the wall clock this far ahead of the app's own ticks: the mug has slept
 
 ble = BleAppService(APP_ID)
@@ -65,6 +67,7 @@ tea = None           # steep.Steep while the tea timer is switched on
 shown = 0            # the person on the display
 last_view = "graph"
 connected = False
+connected_at = 0     # ticks_ms when the phone connected
 held = 0             # frames of the start picture so far
 mark = None          # (epoch ms, ticks_ms) at the previous frame, to notice a sleep
 days = {}            # local day -> [readings, in range], today and yesterday, for the critter's friend
@@ -75,7 +78,16 @@ GOOD_DAY_N = 200     # ... out of at least this many (288 in a full day)
 
 # ---------------------------------------------------------------- clock and settings
 def now_ms():
-    """UTC epoch ms, or None if the firmware has not synced the clock yet."""
+    """UTC epoch ms, or None while it is not known. The time from the latest answer of a server,
+    counted on with the mug's own ticks, goes before the mug's clock, which can be off after a
+    restart or a sleep (cgm.heard)."""
+    if cgm.server is not None:
+        return cgm.server[0] + time.ticks_diff(time.ticks_ms(), cgm.server[1])
+    return wall_ms()
+
+
+def wall_ms():
+    """The mug's own clock as UTC epoch ms, or None if the firmware has not synced it yet."""
     t = time.time()
     if t < 1000000000:          # ports with a year-2000 epoch
         t += UNIX_2000
@@ -158,13 +170,34 @@ def new_year(params, context):
     return {"ok": True}
 
 
+def contact(params, context):
+    """How the contact with the first person's source has been since the start, for the settings page:
+    [minutes, answers, no answer, server errors, rejected logins, other errors, longest wait for a
+    new reading in minutes, Wi-Fi signal in dBm or None, seconds the mug's own clock is ahead of the
+    server's or None]. Counts only, no values and no logins."""
+    if not feeds:
+        return {"n": None}
+    feed = feeds[0]
+    feed.tick()
+    signal = None
+    try:
+        import network
+        signal = network.WLAN(network.STA_IF).status("rssi")
+    except Exception:
+        pass
+    wall, ahead = wall_ms(), None
+    if wall is not None and cgm.server is not None:
+        ahead = (wall - now_ms()) // 1000
+    return {"n": [feed.up // 60000] + feed.stats + [feed.gap // 60000, signal, ahead]}
+
+
 def age_minutes(feed):
     """Minutes since the person's newest reading, or None without readings.
 
-    With a synced clock this is the reading's own age, but never less than the time since the last
-    successful fetch, counted with the mug's own timer: a clock that is behind must not make an old
-    value look new. Without a synced clock (for example right after a power cut) that time is all
-    there is, so old values still turn grey when fetches fail."""
+    With a known time this is the reading's own age, but never less than the time since it came,
+    counted with the mug's own timer: a clock that is behind must not make an old value look new.
+    Without a known time (for example right after a power cut) that is all there is, so old values
+    still turn grey when no new ones come."""
     if not feed.readings:
         return None
     since = None
@@ -263,8 +296,16 @@ def read_state():
 
 
 def on_connect(conn):
-    global connected
+    global connected, connected_at
     connected = True
+    connected_at = time.ticks_ms()
+
+
+def busy():
+    """True while a phone that has just connected has the mug to itself: a question to a source blocks
+    Bluetooth for a few seconds. Not for longer than HOLD_MS, so that neither a page left open nor a
+    disconnect the firmware never reported lets the values grow old."""
+    return connected and time.ticks_diff(time.ticks_ms(), connected_at) < HOLD_MS
 
 
 def on_disconnect(conn, reason):
@@ -276,10 +317,13 @@ def on_disconnect(conn, reason):
 def fetch(i=0):
     """Ask person i's source (or its backup); count the first person's days for the friend."""
     feed = feeds[i]
-    if feeds_mod.fetch(feed, now_ms()) and i == 0:
+    if feeds_mod.fetch(feed, now_ms) and i == 0:
         count_days(feed.readings)
-    if ble.ready:
-        ble.publish_state()
+    try:
+        if ble.ready:
+            ble.publish_state()
+    except Exception as e:                    # the phone went away meanwhile: no reason to stop the app
+        print("state not sent:", repr(e)[:40])
 
 
 def count_days(got):
@@ -313,7 +357,7 @@ def due():
             continue
         if feed.now:
             return i
-        if connected:
+        if busy():
             continue
         if feed.next_fetch is None or time.ticks_diff(time.ticks_ms(), feed.next_fetch) >= 0:
             return i
@@ -322,11 +366,11 @@ def due():
 
 def progress(i=0):
     """0..1 of the wait until person i's next fetch, for the countdown bar; None while nothing
-    is scheduled (a phone is connected, or the login was rejected)."""
+    is scheduled (a phone has just connected, or the login was rejected)."""
     if i >= len(feeds):
         return None
     feed = feeds[i]
-    if connected or feed.next_fetch is None or feed.wait_from is None:
+    if busy() or feed.next_fetch is None or feed.wait_from is None:
         return None
     total = time.ticks_diff(feed.next_fetch, feed.wait_from)
     if total <= 0:
@@ -362,7 +406,7 @@ def woke():
     """Call once per frame. When the wall clock has run on without the app's ticks, the mug has
     slept: ask for new values soon, and let the weather and the drink start afresh."""
     global mark
-    now, ticks = now_ms(), time.ticks_ms()
+    now, ticks = wall_ms(), time.ticks_ms()
     before, mark = mark, None if now is None else (now, ticks)
     if before is None or now is None:
         return
@@ -370,6 +414,7 @@ def woke():
     if slept < SLEPT_MS:
         return
     print("slept", slept // 60000, "min")
+    cgm.server = None                         # it was counted on with the ticks, which stood still
     for feed in feeds:
         feeds_mod.woke(feed, now)
     if sky is not None:
@@ -415,7 +460,7 @@ def update(rt):
     i = due()
     if i is not None:
         fetch(i)
-    elif sky is not None and not connected and sky.due():
+    elif sky is not None and not busy() and sky.due():
         sky.fetch()          # glucose first; the weather only when no source is waiting
 
 
@@ -446,11 +491,14 @@ def draw(rt):
         graph.show("drink")                   # once when it is just right, once when it is cold
     brew()
     feed = feeds[pick()] if feeds else None
-    if not (feed and feed.readings):
+    live = bool(feed and feed.readings)
+    if live and feed.status == "auth" and feed.backup is None and is_stale(feed):
+        live = False                          # no new value will come: say LOGIN?, not grey for ever
+    if not live:
         graph.set_night(night_level())        # status words dim at night too
-    if not (feed and feed.readings) and graph.party(when, True):
+    if not live and graph.party(when, True):
         pass                                  # the countdown and the year even without values
-    elif feed and feed.readings:
+    elif live:
         s = settings
         two = len(feeds) > 1
         other = None
@@ -482,6 +530,7 @@ def main():
     ble.config("settings", apply_settings)
     ble.command("forget", forget)
     ble.command("newyear", new_year)
+    ble.command("contact", contact)
     pyxel.init(start_audio=False)
     graph.setup()
     try:

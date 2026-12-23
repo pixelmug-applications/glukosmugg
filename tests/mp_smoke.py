@@ -65,4 +65,39 @@ for code in (0, 2, 3, 45, 51, 61, 71, 95):
         for f in range(10):
             graph.draw(r, False, 70, 180, "mmol", 0.5, 0.0, (20800, 600))
         assert look._view == view
+
+import cgm  # noqa: E402
+import feeds  # noqa: E402
+import requests  # noqa: E402
+
+T = 1797935945000                             # the fetching: login, times, retries, an expired session
+answer = [200]
+
+
+def dexcom(url, body):
+    if "ReadPublisher" not in url:
+        return 200, '"an-id"'
+    if answer[0] == 0:
+        raise OSError(116)
+    code, answer[0] = answer[0], 200
+    return code, [{"WT": "Date(%d)" % (T - 60000 - i * 300000), "Value": 110} for i in range(72)]
+
+
+requests.handler = dexcom
+requests.date = lambda: "Tue, 22 Dec 2026 10:39:05 GMT"
+feed = feeds.Feed({"src": "dexcom", "user": "u", "pass": "p"})
+
+
+def now():
+    return None if cgm.server is None else cgm.server[0] + time.ticks_diff(time.ticks_ms(), cgm.server[1])
+
+
+for code, came in ((200, True), (500, True), (0, False), (200, True)):
+    answer[0] = code
+    assert feeds.fetch(feed, now) == came, feed.error
+    assert feed.next_fetch is not None
+assert cgm.server[0] == T
+assert feed.stats == [3, 1, 0, 0, 0], feed.stats
+assert abs(time.ticks_diff(feed.next_fetch, time.ticks_ms()) - 260000) < 2000
+feeds.woke(feed, now())
 print("micropython ok")

@@ -12,7 +12,7 @@ import requests
 
 import cgm
 
-TIMEOUT = 15
+TIMEOUT = 10
 
 
 def _is_token(text):
@@ -77,6 +77,7 @@ class Nightscout:
         response = None
         try:
             response = requests.get(url, headers=headers, timeout=TIMEOUT)
+            cgm.heard(response)
             if response.status_code in (401, 403):
                 raise cgm.AuthError("Nightscout rejected the token")
             if response.status_code != 200:

@@ -42,6 +42,7 @@ legend { font-weight: 700; font-size: 17px; padding: 0; margin-bottom: 2px; }
 legend.second { margin-top: 10px; }
 .hint { margin: -4px 0 0; color: var(--muted); font-size: 13px; }
 .hint.restart { margin-top: 12px; }
+.hint.contact { margin-top: 8px; }
 .autostart { margin-top: 14px; }
 label { display: grid; gap: 6px; font-size: 14px; color: var(--muted); }
 input, select {

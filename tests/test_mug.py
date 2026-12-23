@@ -7,6 +7,7 @@ accepted, when the mug stops asking Dexcom, how often it polls, and when values 
 Nothing here touches the network.
 """
 
+import email.utils
 import json
 import os
 import shutil
@@ -23,6 +24,7 @@ sys.path.insert(0, MPY)
 import esp32  # noqa: E402  (stub)
 import micropyxel  # noqa: E402  (stub)
 import requests  # noqa: E402  (stub)
+import cgm  # noqa: E402
 import look  # noqa: E402
 import newyear  # noqa: E402
 import theme  # noqa: E402
@@ -84,6 +86,7 @@ class MugTest(unittest.TestCase):
         CLOCK.update(now=NOW / 1000, ticks=0)
         requests.calls.clear()
         requests.handler = None
+        cgm.server = None
         self.m = load_main()
         self.m["held"] = self.m["HOLD_F"]          # past the start picture
         self.addCleanup(setattr, look, "TURN_F", look.TURN_F)
@@ -277,6 +280,196 @@ class MugTest(unittest.TestCase):
         self.assertIsNone(self.m["due"]())
         self.m["on_disconnect"](None, 0)
         self.assertEqual(self.m["due"](), 0)
+
+    def test_a_page_left_open_does_not_stop_the_values(self):
+        """A phone gets the mug to itself for three minutes, also when no disconnect is ever reported."""
+        self.login()
+        requests.handler = dexcom_ok([120])
+        self.m["fetch"]()
+        CLOCK["ticks"] += 10 * MINUTE
+        self.m["on_connect"](None)
+        self.assertIsNone(self.m["due"]())
+        CLOCK["ticks"] += self.m["HOLD_MS"]
+        self.assertEqual(self.m["due"](), 0)
+
+    def test_a_phone_that_goes_away_during_a_fetch_does_not_stop_the_app(self):
+        self.login()
+        requests.handler = dexcom_ok([120])
+
+        def gone():
+            raise OSError("not connected")
+        self.m["ble"].ready, self.m["ble"].publish_state = True, gone
+        self.m["fetch"]()
+        self.assertEqual(self.m["feeds"][0].readings[-1][1], 120)
+
+    # ------------------------------------------------------------ contact with Dexcom
+    def dexcom_live(self, late_s=14, headers=True):
+        """Dexcom as it is: a reading every 5 minutes on the real time (CLOCK["real"]), there to be
+        read late_s seconds after it was taken. self.down cuts the network."""
+        CLOCK["real"] = NOW
+        self.down = False
+
+        def handler(url, body):
+            if self.down:
+                raise OSError(116)
+            if "Authenticate" in url:
+                return 200, '"account-id"'
+            if "LoginPublisher" in url:
+                return 200, '"session-id"'
+            newest = (CLOCK["real"] - late_s * 1000) // (5 * MINUTE) * 5 * MINUTE
+            return 200, [{"WT": "Date(%d)" % (newest - i * 5 * MINUTE), "Value": 100 + i % 9} for i in range(72)]
+        requests.handler = handler
+        requests.date = (lambda: email.utils.formatdate(CLOCK["real"] / 1000, usegmt=True)) if headers else None
+        self.addCleanup(setattr, requests, "date", None)
+        cgm.server = None
+
+    def run_mug(self, minutes, off_s=0):
+        """Run the loop once a second; return the newest reading's real age in minutes, each second."""
+        ages = []
+        for _ in range(int(minutes * 60)):
+            CLOCK["real"] += 1000
+            CLOCK["ticks"] += 1000
+            CLOCK["now"] = CLOCK["real"] / 1000 + off_s
+            self.m["update"](None)
+            r = self.m["feeds"][0].readings
+            ages.append((CLOCK["real"] - r[-1][0]) / MINUTE if r else None)
+        return ages
+
+    def test_every_reading_is_shown_soon_wherever_the_mug_starts(self):
+        # up to 1.20.0 a start more than 80 s after a reading left the mug waiting up to 9 min
+        for start in range(0, 300, 40):
+            for late in (14, 25, 70):
+                with self.subTest(start=start, late=late):
+                    CLOCK.update(now=NOW / 1000, ticks=0)
+                    self.login()
+                    self.dexcom_live(late)
+                    CLOCK["real"] += start * 1000
+                    CLOCK["now"] = CLOCK["real"] / 1000
+                    n = len(requests.calls)
+                    ages = self.run_mug(40)
+                    self.assertLess(max(ages[1:]), 7.5)
+                    self.assertLess(len(requests.calls) - n, 40)
+
+    def test_a_clock_that_is_wrong_neither_greys_nor_delays_the_values(self):
+        for off in (-1200, -90, 15, 45, 700, 3600):
+            with self.subTest(off=off):
+                CLOCK.update(now=NOW / 1000 + off, ticks=0)
+                self.login()
+                self.dexcom_live()
+                ages = self.run_mug(20, off)
+                self.assertLess(max(ages[1:]), 6)
+                self.assertFalse(self.m["is_stale"](self.m["feeds"][0]))
+                self.assertLess(abs(self.m["now_ms"]() - CLOCK["real"]), 2000)
+
+    def test_without_the_servers_time_the_mugs_own_clock_is_used(self):
+        self.login()
+        self.dexcom_live(headers=False)
+        ages = self.run_mug(20)
+        self.assertLess(max(ages[1:]), 6)
+        self.assertEqual(self.m["now_ms"](), self.m["wall_ms"]())
+
+    def test_the_servers_date_is_read(self):
+        self.assertEqual(cgm.http_date("Tue, 22 Dec 2026 10:39:05 GMT"), 1797935945000)
+        for bad in ("", "yesterday", "Tue, 22 Foo 2026 10:39:05 GMT", None):
+            self.assertIsNone(cgm.http_date(bad))
+
+    def test_the_time_is_not_trusted_across_a_sleep(self):
+        self.login()
+        self.dexcom_live()
+        self.run_mug(2)
+        self.down = True
+        CLOCK["real"] += 60 * MINUTE                             # the ticks stand still
+        self.run_mug(0.1)
+        self.assertTrue(self.m["is_stale"](self.m["feeds"][0]))
+        self.down = False
+        self.run_mug(1)
+        self.assertFalse(self.m["is_stale"](self.m["feeds"][0]))
+
+    def test_wifi_away_for_a_while_costs_no_new_login(self):
+        self.login()
+        self.dexcom_live()
+        self.run_mug(6)
+        self.down = True
+        self.run_mug(20)
+        self.assertTrue(self.m["is_stale"](self.m["feeds"][0]))
+        self.down = False
+        n = len(requests.calls)
+        self.run_mug(2.1)                                        # back within the longest retry
+        self.assertFalse(self.m["is_stale"](self.m["feeds"][0]))
+        self.assertTrue(all("ReadPublisher" in u for u, _ in requests.calls[n:]))
+
+    def test_an_expired_or_pushed_out_session_logs_in_again_once(self):
+        self.login()
+        ok = dexcom_ok([120, 125, 130])
+        requests.handler = ok
+        self.m["fetch"]()
+        for answer in ((500, '{"Code":"SessionIdNotFound"}'), (200, [])):
+            with self.subTest(answer=answer):
+                first = [True]
+
+                def handler(url, body):
+                    if "ReadPublisher" in url and first:
+                        first.clear()
+                        return answer
+                    return ok(url, body)
+                requests.handler = handler
+                n = len(requests.calls)
+                self.m["fetch"]()
+                self.assertEqual([u.split("/")[-1].split("?")[0] for u, _ in requests.calls[n:]],
+                                 ["ReadPublisherLatestGlucoseValues", "LoginPublisherAccountById",
+                                  "ReadPublisherLatestGlucoseValues"])
+                self.assertEqual(self.m["feeds"][0].readings[-1][1], 130)
+
+    def test_empty_answers_keep_the_graph_and_do_not_log_in_every_time(self):
+        self.login()
+        ok = dexcom_ok([120, 125, 130])
+        requests.handler = ok
+        self.m["fetch"]()
+        requests.handler = lambda url, body: (200, []) if "ReadPublisher" in url else ok(url, body)
+        self.m["fetch"]()
+        n = len(requests.calls)
+        self.m["fetch"]()
+        self.assertEqual(len(requests.calls) - n, 1)
+        self.assertEqual(self.m["feeds"][0].readings[-1][1], 130)
+        CLOCK["ticks"] += 17 * MINUTE
+        self.assertTrue(self.m["is_stale"](self.m["feeds"][0]))  # and it grows old
+
+    def test_a_login_that_has_worked_is_not_given_up_at_once(self):
+        self.login()
+        requests.handler = dexcom_ok([120])
+        self.m["fetch"]()
+        feed = self.m["feeds"][0]
+        feed.source.session = None
+        requests.handler = dexcom_wrong_password
+        n = len(requests.calls)
+        for wait in self.m["feeds_mod"].AUTH_RETRY_MS:
+            self.m["fetch"]()
+            self.assertEqual(feed.next_fetch - CLOCK["ticks"], wait)
+            CLOCK["ticks"] = feed.next_fetch
+        self.m["fetch"]()
+        self.assertEqual((feed.status, len(requests.calls) - n), ("auth", 4))    # four tries in 100 minutes
+        self.assertIsNone(self.m["due"]())
+        micropyxel.texts.clear()
+        self.m["draw"](None)
+        self.assertEqual(micropyxel.texts[-1][2], "LOGIN?")      # not grey for ever
+
+    def test_the_contact_is_counted_without_values_or_logins(self):
+        self.assertEqual(self.m["contact"](None, None), {"n": None})
+        self.login()
+        self.dexcom_live()
+        self.run_mug(30)
+        self.down = True
+        self.run_mug(12)
+        self.down = False
+        self.run_mug(18)
+        n = self.m["contact"](None, None)["n"]
+        self.assertEqual(n[0], 60)
+        self.assertGreaterEqual(n[1], 9)
+        self.assertGreater(n[2], 2)
+        self.assertEqual(n[3:6], [0, 0, 0])
+        self.assertTrue(12 <= n[6] <= 18, n)
+        self.assertLessEqual(abs(n[8]), 1)                       # the mug's clock is right here
+        self.assertLess(len(json.dumps({"n": n})), 100)
 
     # ------------------------------------------------------------ freshness
     def test_old_reading_turns_grey_with_a_clock(self):
@@ -1303,13 +1496,23 @@ class MugTest(unittest.TestCase):
         self.assertEqual((feed.via_backup, feed.readings[-1][1]), (False, 150))   # back on Dexcom
         requests.handler = lambda url, body: dexcom_wrong_password(url, body) if "dexcom" in url else ns(url, body)
         self.m["fetch"]()
-        self.assertEqual((feed.status, feed.via_backup), ("auth", True))
+        self.assertEqual((feed.status, feed.via_backup), ("ok", True))     # it has worked: not given up yet
         self.assertEqual(self.m["due"](), None)                    # waits for the next reading ...
-        CLOCK["ticks"] += 10 * MINUTE
+        CLOCK["ticks"] += 6 * MINUTE
         self.assertEqual(self.m["due"](), 0)                       # ... then asks the backup again
         calls = len(requests.calls)
         self.m["fetch"]()
-        self.assertTrue(all("dexcom" not in u for u, _ in requests.calls[calls:]))   # never Dexcom
+        self.assertTrue(all("dexcom" not in u for u, _ in requests.calls[calls:]))   # Dexcom is left alone
+        for wait in self.m["feeds_mod"].AUTH_RETRY_MS:             # three more tries, far apart
+            CLOCK["ticks"] += wait
+            calls = len(requests.calls)
+            self.m["fetch"]()
+            self.assertEqual(sum("dexcom" in u for u, _ in requests.calls[calls:]), 1)
+        self.assertEqual((feed.status, feed.via_backup), ("auth", True))
+        CLOCK["ticks"] += 600 * MINUTE
+        calls = len(requests.calls)
+        self.m["fetch"]()
+        self.assertTrue(all("dexcom" not in u for u, _ in requests.calls[calls:]))   # then never Dexcom
 
     def test_old_settings_file_is_read(self):
         with open("settings.json", "w") as f:
@@ -1458,7 +1661,7 @@ class MugTest(unittest.TestCase):
         self.assertEqual((sky.text(), sky.code), ("-3", 71))
         n = len(requests.calls)
         CLOCK["ticks"] += 10 * MINUTE
-        self.m["connected"] = True                              # never while a phone is connected
+        self.m["on_connect"](None)                              # never while a phone has just connected
         self.m["update"](None)
         self.m["connected"] = False
         self.assertEqual(len(requests.calls), n)
