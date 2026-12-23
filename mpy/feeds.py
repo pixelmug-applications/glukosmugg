@@ -42,7 +42,11 @@ class Feed:
         self.up = 0             # ms since the start, without the time asleep
         self.up_at = time.ticks_ms()
         self.new_at = None      # self.up when the newest reading came
+        self.new_time = None    # the time then, epoch ms or None
+        self.asks = 0           # times the source has been asked since then
         self.gap = 0            # the longest time between two new readings, ms
+        self.gap_from = None    # when that wait began, epoch ms or None
+        self.gap_asks = 0       # times the source was asked during it
 
     def tick(self):
         """Count the time on, and the wait for a new reading that is still going on."""
@@ -50,7 +54,10 @@ class Feed:
         self.up += time.ticks_diff(t, self.up_at)
         self.up_at = t
         if self.new_at is not None:
-            self.gap = max(self.gap, self.up - self.new_at)
+            if self.up - self.new_at > self.gap:
+                self.gap = self.up - self.new_at
+                self.gap_from = self.new_time
+                self.gap_asks = self.asks
 
 
 def make_source(person):
@@ -94,6 +101,7 @@ def fetch(feed, clock):
     the feed's status, readings and next fetch; returns True when readings came."""
     now = clock()
     feed.now = False
+    feed.asks += 1
     wait = None
     got = None
     error = None
@@ -126,6 +134,8 @@ def fetch(feed, clock):
         fresh = bool(got) and (not feed.readings or got[-1][0] > feed.readings[-1][0])
         if fresh:
             feed.new_at = feed.up
+            feed.new_time = clock()
+            feed.asks = 0
         if fresh or feed.last_ok is None:
             feed.last_ok = time.ticks_ms()
         if got or not feed.readings:    # an empty answer does not wipe the graph: it grows old instead

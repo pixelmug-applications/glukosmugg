@@ -70,7 +70,7 @@ const TEXT = {
     seeThrough: 'See-through behind the number',
     seeHint: 'How much of the graph shows behind the face and number: 0 % is a black panel, 100 % no panel.',
     style: 'Style', stylePlayful: 'Playful', styleRefined: 'Refined',
-    coTitle: 'Contact since the start', coOk: 'answers', coFailed: 'failed', coNone: 'no answer', coServer: 'server error', coLogin: 'login rejected', coOther: 'other', coLongest: 'longest wait for a new value',
+    coTitle: 'Contact since the start', coOk: 'answers', coFailed: 'failed', coNone: 'no answer', coServer: 'server error', coLogin: 'login rejected', coOther: 'other', coLongest: 'longest wait for a new value', coAsked: 'times asked:',
     coWifi: 'Wi-Fi', coGood: 'good', coFair: 'fair', coWeak: 'weak', coClock: 'the mug’s clock is', coFast: 'fast', coSlow: 'slow', coFixed: 'corrected',
     styleHint: 'Refined shows only the value, a small trend arrow and the curve. Playful also has the face, the critter, sunglasses, snow and notes.',
     eyes: 'Eye colour', eyeBlue: 'Blue', eyeGreen: 'Green', eyeBrown: 'Brown',
@@ -149,7 +149,7 @@ const TEXT = {
     seeThrough: 'Genomskinlighet bakom siffran',
     seeHint: 'Hur mycket av kurvan som syns bakom ansiktet och siffran: 0 % är en svart platta, 100 % ingen platta.',
     style: 'Stil', stylePlayful: 'Lekfull', styleRefined: 'Stilren',
-    coTitle: 'Kontakt sedan start', coOk: 'svar', coFailed: 'misslyckade', coNone: 'inget svar', coServer: 'serverfel', coLogin: 'nekad inloggning', coOther: 'annat', coLongest: 'längsta väntan på nytt värde',
+    coTitle: 'Kontakt sedan start', coOk: 'svar', coFailed: 'misslyckade', coNone: 'inget svar', coServer: 'serverfel', coLogin: 'nekad inloggning', coOther: 'annat', coLongest: 'längsta väntan på nytt värde', coAsked: 'antal frågor:',
     coWifi: 'Wi-Fi', coGood: 'bra', coFair: 'okej', coWeak: 'svagt', coClock: 'muggens klocka går', coFast: 'före', coSlow: 'efter', coFixed: 'rättas',
     styleHint: 'Stilren visar bara värdet, en liten trendpil och kurvan. Lekfull har också ansiktet, figuren, solglasögonen, snön och noterna.',
     eyes: 'Ögonfärg', eyeBlue: 'Blå', eyeGreen: 'Grön', eyeBrown: 'Brun',
@@ -228,7 +228,7 @@ const TEXT = {
     seeThrough: '数字背景透明度',
     seeHint: '表情和数字后面显示多少曲线：0% 为黑色背景，100% 为无背景。',
     style: '风格', stylePlayful: '活泼', styleRefined: '简约',
-    coTitle: '启动以来的连接', coOk: '次成功', coFailed: '次失败', coNone: '无响应', coServer: '服务器错误', coLogin: '登录被拒', coOther: '其他', coLongest: '等待新数值最长',
+    coTitle: '启动以来的连接', coOk: '次成功', coFailed: '次失败', coNone: '无响应', coServer: '服务器错误', coLogin: '登录被拒', coOther: '其他', coLongest: '等待新数值最长', coAsked: '查询次数：',
     coWifi: 'Wi-Fi', coGood: '良好', coFair: '一般', coWeak: '较弱', coClock: '杯子时钟', coFast: '偏快', coSlow: '偏慢', coFixed: '已校正',
     styleHint: '简约风格只显示数值、小趋势箭头和曲线。活泼风格还有表情、小家伙、墨镜、雪花和音符。',
     eyes: '眼睛颜色', eyeBlue: '蓝色', eyeGreen: '绿色', eyeBrown: '棕色',
@@ -501,7 +501,8 @@ function render(state) {
 
 // How the contact with the first person's source has been since the mug's app started, from the
 // "contact" command: [minutes, answers, no answer, server errors, rejected logins, other errors,
-// longest wait for a new value in minutes, Wi-Fi dBm, seconds the mug's clock is fast]. 1.21 and later.
+// longest wait for a new value in minutes, Wi-Fi dBm, seconds the mug's clock is fast,
+// when the longest wait began in epoch minutes, times asked during it (1.21.1)]. 1.21 and later.
 async function showContact() {
   contactEl.hidden = true;
   let n;
@@ -509,13 +510,18 @@ async function showContact() {
     n = (await client.command('contact', {}))?.result?.n;      // the mug's answer is inside the library's
   } catch { return; }                      // an older version on the mug
   if (!Array.isArray(n)) return;
-  const [up, ok, none, server, login, other, longest, dbm, fast] = n;
+  const [up, ok, none, server, login, other, longest, dbm, fast, from, asks] = n;
   const span = (min) => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`);
   const why = [[none, t('coNone')], [server, t('coServer')], [login, t('coLogin')], [other, t('coOther')]]
     .filter(([count]) => count).map(([count, name]) => `${name} ${count}`).join(', ');
   const failed = none + server + login + other;
   const parts = [`${t('coTitle')} (${span(up)}): ${ok} ${t('coOk')}`,
     `${failed} ${t('coFailed')}${why ? ` (${why})` : ''}`, `${t('coLongest')} ${span(longest)}`];
+  if (longest >= 8 && typeof from === 'number') {       // a normal wait is 5 to 7 min
+    const at = (min, day) => new Date(min * 60000).toLocaleString(lang,
+      { ...(day && { day: 'numeric', month: 'short' }), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    parts[2] += ` (${at(from, true)}–${at(from + longest)}, ${t('coAsked')} ${asks})`;
+  }
   if (typeof dbm === 'number' && dbm < 0) {
     parts.push(`${t('coWifi')} ${dbm} dBm (${dbm >= -65 ? t('coGood') : dbm >= -75 ? t('coFair') : t('coWeak')})`);
   }
