@@ -1576,7 +1576,7 @@ class MugTest(unittest.TestCase):
              "backup": {"url": "https://another-long-nightscout-name.example.org", "token": "z"}}],
             "unit": "mgdl", "low": 199, "high": 400, "seeThrough": 100, "night": False,
             "nightStart": 1439, "nightEnd": 1439, "nightBright": 100,
-            "weather": {"lat": -33.87, "lon": 151.21, "f": True}, "daylight": {}, "steep": 10})
+            "weather": {"lat": -33.87, "lon": 151.21, "f": True}, "daylight": {}, "steep": 10, "right": 65})
         for feed in self.m["feeds"]:
             feed.status, feed.via_backup = "error", True
             feed.readings = [(NOW - 9999 * MINUTE, 399)]
@@ -1966,6 +1966,34 @@ class MugTest(unittest.TestCase):
         self.m["draw"](None)
         self.assertEqual(graph.view(), "graph")                  # only once
 
+    def test_just_right_is_a_setting(self):
+        self.login()
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        cup, temp = self.cup(125.0)
+        graph = self.m["graph"]
+        self.send({"right": 60, "steep": 4})
+        self.assertEqual((self.saved()["right"], cup.right), (60, 60))
+        self.assertEqual(self.m["read_state"]()["w"], 128 * 60 + 8 * 4)
+        self.send({"unit": "mgdl", "steep": 0})                  # other settings keep it
+        self.assertEqual(cup.right, 60)
+        self.m["update"](None)
+        self.pour(temp, [22.0, 50.0, 66.0, 67.0, 66.0, 65.0, 64.0, 63.0, 62.0, 61.0, 61.0])
+        self.assertFalse(cup.take_jump())                        # 61: still too hot
+        micropyxel.cls(0)
+        cup.draw(0)
+        self.assertIn(graph.AMBER, micropyxel.frame)
+        self.pour(temp, [60.0, 60.0])
+        self.assertTrue(cup.take_jump())                         # 60: now, and in mint
+        micropyxel.cls(0)
+        cup.draw(0)
+        self.assertIn(graph.MINT, micropyxel.frame)
+        self.assertNotIn(graph.AMBER, micropyxel.frame)
+        for bad in (44, 66, "hot"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self.send({"right": bad})
+
     def test_cold_milk_still_gives_just_right(self):
         cup, temp = self.cup(125.0)
         self.pour(temp, [66.0, 66.0, 65.0, 51.0, 51.0])          # a fast fall: not yet
@@ -2068,6 +2096,13 @@ class MugTest(unittest.TestCase):
         self.assertEqual(sky.next_fetch - CLOCK["ticks"], weather.WAKE_MS)
         self.assertEqual(cup.temp, 30.0)
         self.assertFalse(cup.take_jump())                        # no news about a drink from before
+
+    def test_a_cold_drink_shows_with_a_sensor_that_gives_whole_degrees(self):
+        cup, temp = self.cup(125.0)
+        self.pour(temp, [45.0, 44.0, 44.0, 43.0, 42.0, 42.0, 41.0, 41.0, 40.0, 40.0, 40.0])
+        self.assertFalse(cup.take_jump())
+        self.pour(temp, [39.0, 39.0])
+        self.assertTrue(cup.take_jump())
 
     def test_a_poured_out_drink_does_not_count_as_cold(self):
         cup, temp = self.cup(125.0)
@@ -2188,7 +2223,7 @@ class MugTest(unittest.TestCase):
                     micropyxel.cls(0)
                     drink.draw(frame, t, str(int(t)), "14:35" if frame % 8 else None)
                     self.assertEqual({micropyxel.frame[y * 32] for y in range(16)}, {0})
-        self.assertEqual([drink.zone(t) for t in (35, 40, 54, 55)], ["cold", "warm", "warm", "hot"])
+        self.assertEqual([drink.zone(t) for t in (35, 40, 55, 56)], ["cold", "warm", "warm", "hot"])
 
 
 if __name__ == "__main__":

@@ -49,7 +49,7 @@ import graph
 import store
 
 APP_ID = "GlukosMugg"
-VERSION = "1.21.1"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
+VERSION = "1.22.0"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
 UNIX_2000 = 946684800
 HOLD_F = 30          # the start picture runs for 3 s before the first (blocking) question to a source
 HOLD_MS = 180000     # a phone that connects gets the mug to itself this long, then values are asked for again
@@ -137,6 +137,7 @@ def use_settings(value):
         tea = steep.Steep(m)
     graph.set_steep(tea)
     if cup is not None:
+        cup.right = (value or {}).get("right", 55)
         cup.fahrenheit = bool(w and w.get("f", False))      # follows the weather's unit
     shown = 0
     days.clear()
@@ -277,7 +278,8 @@ def read_state():
     clock] with 1/0 for on/off, "s" the see-through percent, "e" the eyes (0 blue, 1 green, 2 brown)
     plus 4 in the refined style,
     weather as 0 off / 1 on in C / 2 on in F, plus 4 with the length of the day on, plus 8 times the
-    tea timer's minutes, "v" the app's version when there is room. Never a password or token."""
+    tea timer's minutes (0-15), plus 128 times the drink's just right temperature in C (0: not set),
+    "v" the app's version when there is room. Never a password or token."""
     s = settings or {}
     state = {
         "p": [_person_state(f) for f in feeds],
@@ -290,7 +292,7 @@ def read_state():
                   s.get("nightEnd", clock.NIGHT_END), s.get("nightBright", graph.NIGHT_BRIGHT),
                   int(s.get("nightClock", True))],
         "w": (0 if sky is None else (2 if sky.fahrenheit else 1)) + (0 if light is None else 4)
-             + 8 * int(s.get("steep", 0)),
+             + 8 * int(s.get("steep", 0)) + 128 * int(s.get("right", 0)),
     }
     if len(json.dumps(state)) + len(VERSION) + 9 <= STATE_MAX:
         state["v"] = VERSION                  # left out when two long logins leave no room

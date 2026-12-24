@@ -83,14 +83,15 @@ works it out by itself, for any place in the world, and asks no one; it needs on
 weather can be off.
 
 While there is a **warm drink** in the mug, one more short view shows a cup with rising steam
-and the drink's temperature from the mug's own sensor: amber with three wisps from 55 °C (too
-hot), mint with two from 40 °C (just right), blue without steam below that. The cycle jumps to this
+and the drink's temperature from the mug's own sensor: amber with three wisps above 55 °C (too
+hot; 50–65 °C on the settings page), mint with two from 40 °C (just right), blue without steam below that. The cycle jumps to this
 view once when a hot drink has become just right, and once more when it cools slowly below 40 °C, so
 you see that your coffee got cold; a drink poured out (a fast fall) does not count. The sensor feels
 the steel, not the drink, and reads 10–15 °C too low when the drink is very hot. The view comes from 30 °C and leaves below 28 °C, since an empty mug reads
 about the room. It uses °F when the weather does. Nothing is sent anywhere. It needs firmware 142
 or later: before that the firmware's `temp` module read the wrong pin and always gave 125 °C, and
-then the view simply never shows. The thresholds are first guesses, to be tuned on a real mug.
+then the view simply never shows. The numbers are what the mug shows; the drink itself is
+warmer.
 
 With the **tea timer** switched on (off by default; 3, 4 or 5 minutes), pouring a hot drink into a
 cool mug starts a mint ring that fills clockwise around the edge of the display, from the top
