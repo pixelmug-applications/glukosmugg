@@ -198,8 +198,9 @@ blocks for a few seconds), except for one immediate test login when new settings
 can say whether they work. After that it asks for values again, also with the page still open.
 
 **The contact with the source:** the settings page shows, under the current value, how it has been
-since the app started: answers, failures and their kind, the longest wait for a new value, the
-Wi-Fi signal, and whether the mug's own clock is off. The mug takes the time from the source's
+since the app started: answers, failures and their kind, the longest wait for a new value (from
+8 minutes also when it was and how many times the mug asked during it: many times means the source had
+nothing new, few that the mug did not ask), the Wi-Fi signal, and whether the mug's own clock is off. The mug takes the time from the source's
 answers, so a clock that is off neither greys nor delays the values.
 
 ## Run in Studio

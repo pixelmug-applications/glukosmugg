@@ -49,7 +49,7 @@ import graph
 import store
 
 APP_ID = "GlukosMugg"
-VERSION = "1.21.0"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
+VERSION = "1.21.1"   # as in mps.json (a test checks); the settings page shows it, to tell what is installed
 UNIX_2000 = 946684800
 HOLD_F = 30          # the start picture runs for 3 s before the first (blocking) question to a source
 HOLD_MS = 180000     # a phone that connects gets the mug to itself this long, then values are asked for again
@@ -174,7 +174,8 @@ def contact(params, context):
     """How the contact with the first person's source has been since the start, for the settings page:
     [minutes, answers, no answer, server errors, rejected logins, other errors, longest wait for a
     new reading in minutes, Wi-Fi signal in dBm or None, seconds the mug's own clock is ahead of the
-    server's or None]. Counts only, no values and no logins."""
+    server's or None, when that longest wait began in epoch minutes or None, times the source was
+    asked during it]. Counts and times only, no values and no logins."""
     if not feeds:
         return {"n": None}
     feed = feeds[0]
@@ -188,7 +189,8 @@ def contact(params, context):
     wall, ahead = wall_ms(), None
     if wall is not None and cgm.server is not None:
         ahead = (wall - now_ms()) // 1000
-    return {"n": [feed.up // 60000] + feed.stats + [feed.gap // 60000, signal, ahead]}
+    return {"n": [feed.up // 60000] + feed.stats + [feed.gap // 60000, signal, ahead,
+            None if feed.gap_from is None else feed.gap_from // 60000, feed.gap_asks]}
 
 
 def age_minutes(feed):
