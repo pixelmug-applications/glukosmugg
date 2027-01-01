@@ -1309,6 +1309,48 @@ class MugTest(unittest.TestCase):
         self.assertIsNone(ny._demo)                            # and then it ends
         self.assertEqual(micropyxel.texts[0][2], "SETUP")
 
+    def test_the_try_out_shows_the_new_year_all_january(self):
+        days = self.m["clock"].days_from_civil
+        self.login(tz=self.CET)
+        for date, year in (((2027, 1, 1), 2027), ((2027, 1, 31), 2027), ((2027, 2, 1), 2028), ((2026, 12, 30), 2027)):
+            CLOCK["now"] = days(*date) * 86400 + 12 * 3600
+            self.m["new_year"]({}, None)
+            self.assertEqual(newyear._demo[1], year, date)
+        newyear._demo = None
+
+    def test_the_first_tap_on_new_years_day_shows_the_show_again(self):
+        graph, m, gs = self.motion()
+        ny = newyear
+        self.addCleanup(setattr, graph, "_replayed", None)
+        self.addCleanup(setattr, ny, "_demo", None)
+        good, low = self.series(120), self.series(60)
+
+        def tap(readings, when, stale=False, night=0.0, frames=8):
+            gs.events = gs.EVENT_TAP
+            for _ in range(frames):
+                graph.draw(readings, stale, 70, 180, "mmol", None, night, when)
+            return ny._demo is not None
+        noon = self.at(2027, 1, 1, 720)
+        self.assertFalse(tap(good, self.at(2027, 1, 2, 720)))     # another day
+        self.assertFalse(tap(good, self.at(2027, 1, 1, 359)))     # too early
+        self.assertFalse(tap(good, None))
+        self.assertFalse(tap(low, noon))                          # the value matters more
+        self.assertFalse(tap(good, noon, stale=True))
+        self.assertFalse(tap(good, self.at(2027, 1, 1, 400), night=1.0))
+        self.assertTrue(tap(good, noon))                          # now
+        self.assertEqual(ny._demo[1], 2027)
+        self.assertTrue(tap(good, noon))                          # a second knock at once changes nothing
+        self.assertTrue(tap(good, noon, frames=ny.COUNT_F + 30))
+        self.assertIn(graph._ny.GOLD, micropyxel.frame)
+        self.assertFalse(tap(good, noon))                         # a later one ends it
+        self.assertEqual(graph.view(), "graph")
+        self.assertFalse(tap(good, noon))                         # only once: the tap is a tap again
+        self.assertEqual(graph.view(), "tir")
+        graph._replayed = None                                    # left alone it ends by itself
+        self.assertTrue(tap(good, noon))
+        self.frames(good, ny.DEMO_F)
+        self.assertIsNone(ny._demo)
+
     def test_humming_after_an_hour_in_range(self):
         graph, extras = self.m["graph"], self.m["graph"].extras
         for in_range_from, hums in ((60, False), (55, True)):   # index of the first in-range value

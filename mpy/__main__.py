@@ -167,7 +167,7 @@ def new_year(params, context):
     when = today()
     now = now_ms()
     day = when[0] if when else (now // 86400000 if now else None)
-    graph.demo(2027 if day is None else clock.civil_from_days(day)[0] + 1)
+    graph.demo(2027 if day is None else clock.show_year(day))
     return {"ok": True}
 
 

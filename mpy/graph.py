@@ -140,6 +140,7 @@ _motion = None          # a motion.Motion while the mug has a motion sensor
 _tapped = None          # the view the latest tap showed
 _slots = {}             # person index -> (_newest, _zone_prev, _hum) while the other is shown
 _steep = None           # a steep.Steep while the tea timer runs, else None
+_replayed = None        # the year whose show a tap has shown again on New Year's Day
 _ny = None              # newyear.py once it has been needed; False after it failed
 _seed = 12345
 
@@ -248,6 +249,22 @@ def demo(year):
     m = _newyear(None, True)
     if m is not None:
         m.demo(_frame, year)
+
+
+def _replay(when, calm):
+    """A tap during the try-out ends it. The first tap on New Year's Day shows the whole show once
+    more, for those who slept; not while the value is low, old or missing (calm False) or at night.
+    True if the tap was for this."""
+    global _replayed
+    if _ny and _ny.trying(_frame):
+        _ny.stop(_frame)
+        return True
+    year = clock.replay(when[0], when[1]) if calm and when is not None and _night < 0.5 else None
+    if year is None or year == _replayed:
+        return False
+    _replayed = year
+    demo(year)
+    return bool(_ny)
 
 
 def party(when, own=False):
@@ -724,7 +741,7 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
     set_night(night)
     _switch(who)
     _track(readings, stale, low, high)
-    _moved()
+    _moved(when, bool(readings) and not stale and readings[-1][1] >= low)
     v = view() if readings else "graph"
     if _night_clock and when is not None and _night >= 0.5:
         v = "night"
@@ -772,7 +789,7 @@ def draw(readings, stale, low, high, unit, progress=None, night=0.0, when=None, 
             _ny_failed(e)
 
 
-def _moved():
+def _moved(when=None, calm=False):
     """Taps and the end of the sand, from the motion sensor."""
     global _from, _slide_at, _view_at
     if _motion is None:
@@ -781,7 +798,8 @@ def _moved():
     if _motion.over():
         _from, _slide_at, _view_at = None, _frame, _frame   # the bars grow back from the bottom
     for _ in range(_motion.take_taps()):
-        skip()
+        if not _replay(when, calm):
+            skip()
 
 
 def message(text, col=AMBER):

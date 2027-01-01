@@ -127,7 +127,9 @@ odometer and a salvo goes off. For two minutes the new year stands in tall gold 
 fireworks, lit up by each burst, with a glint sweeping across: rockets rise with a trail and burst
 as peonies, rings, double rings, gold willows, crackles and palms, whose sparks slow down, fall and
 fade. Then the graph is back, with rockets over it until 00:20. Night mode steps aside for it all.
-The settings page has a button to try the show out now.
+The settings page has a button to try the show out now (in January with the year that has just
+begun). Slept through it? On New Year's Day from 06:00 the first tap on the mug plays the show once
+more, unless the value is low or old just then or the mug is in night mode; another tap ends it.
 
 ![The countdown, midnight and the new year behind fireworks](docs/images/newyear.gif)
 

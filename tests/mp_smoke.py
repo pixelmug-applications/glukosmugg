@@ -24,6 +24,11 @@ for m in (0, 1, 5, 19):
     for f in range(150):
         graph.draw(r, False, 70, 180, "mmol", 0.5, 0.0, (20819, m))
 assert graph._ny, "the New Year show failed"
+assert graph._replay((20819, 720), True) and graph._ny._demo[1] == 2027
+for f in range(40):
+    graph.draw(r, False, 70, 180, "mmol", 0.5, 0.0, (20819, 720))
+assert graph._replay((20819, 720), True) and graph._ny._demo is None
+assert not graph._replay((20819, 720), True)
 assert "splash" not in sys.modules
 for refined in (True, False):                 # both styles, day, evening and night, values that roll
     graph.set_style(refined)
