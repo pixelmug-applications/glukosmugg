@@ -140,8 +140,20 @@
           </select>
         </label>
         <p class="hint" data-t="steepHint">When you pour a hot drink into the mug, a ring starts to fill around the edge of the display and the drink view shows the time left. When the tea is ready the ring blinks and the drink comes up. Nothing beeps. Needs mug firmware 142 or later.</p>
+        <label><span data-t="right">Drink is just right at</span>
+          <select name="right">
+            <option value="50">50 °C / 122 °F</option>
+            <option value="52">52 °C / 126 °F</option>
+            <option value="55" selected>55 °C / 131 °F</option>
+            <option value="57">57 °C / 135 °F</option>
+            <option value="60">60 °C / 140 °F</option>
+            <option value="62">62 °C / 144 °F</option>
+            <option value="65">65 °C / 149 °F</option>
+          </select>
+        </label>
+        <p class="hint" data-t="rightHint">When a hot drink has cooled to this temperature it turns from amber to mint, and the mug shows it once. Choose the number the mug shows when you like your drink. The drink itself is warmer than the number, so taste with care.</p>
         <button id="newyear" type="button" class="ghost" data-t="newYear">Try the New Year show</button>
-        <p class="hint" data-t="newYearHint">At midnight on New Year’s Eve the mug counts down the last ten seconds, then the new year fills the display behind fireworks. This button shows it now, for about a minute.</p>
+        <p class="hint" data-t="newYearHint">At midnight on New Year’s Eve the mug counts down the last ten seconds, then the new year fills the display behind fireworks. This button shows it now, for about a minute. If you slept, the first tap on the mug on New Year’s Day shows it once more; another tap ends it.</p>
 
         <legend class="second" data-t="weather">Weather and daylight</legend>
         <label><span data-t="weatherShow">Show the weather</span>

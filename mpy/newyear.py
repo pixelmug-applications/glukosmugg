@@ -8,7 +8,8 @@
 #   00:02     the graph is back, with rockets now and then on top of it until 00:20
 # Night mode steps aside for all of it. A small particle engine: rockets rise with a trail and
 # burst as a peony, ring, double ring, gold willow, crackle or palm; the sparks slow down, fall
-# and fade. demo() tries the whole show out at once (the settings page's button).
+# and fade. demo() tries the whole show out at once (the settings page's button), and on New Year's
+# Day the first tap does, for those who slept (graph.py); a tap ends it.
 # Kept apart from graph.py and extras.py so each module compiles in less memory on the mug. The
 # colour indices are graph.py's palette (a test checks that they match).
 
@@ -321,6 +322,14 @@ def demo(frame, year):
     global _demo
     reset()
     _demo = (frame, year)
+
+
+def stop(frame):
+    """A tap ends the try-out, but not in its first two seconds: people often knock twice."""
+    global _demo
+    if _demo is not None and frame - _demo[0] >= 2 * FPS:
+        _demo = None
+        reset()
 
 
 def trying(frame):

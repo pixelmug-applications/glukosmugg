@@ -3,10 +3,12 @@
 #
 # stored settings: {"people": [person, person?], "unit", "low", "high" (mg/dL), "seeThrough",
 #   "night", "nightStart", "nightEnd", "nightBright", "nightClock", "eyes" (0 blue, 1 green, 2 brown),
-#   "refined" (true: without the face and its friends), "tz", "weather"?, "daylight"?, "steep"?}
+#   "refined" (true: without the face and its friends), "tz", "weather"?, "daylight"?, "steep"?,
+#   "right"?}
 # weather: {"lat", "lon" (rounded to 2 decimals, about 1 km), "f": true for degrees Fahrenheit}
 # daylight: {"lat", "lon"} with the length of the day on; off by default, and then left out
 # steep: the tea timer's minutes, 1-10, with it on; off by default, and then left out
+# right: the warmest drink that is just right, 45-65 degrees C as the mug shows it; without it 55
 # person: {"src": "dexcom" | "libre" | "ns", "name": one letter,
 #   dexcom: "user", "pass", "region" (eu | us);  libre: "user", "pass", "idx" (which followed person);
 #   ns: "url", "token";  optional "backup": {"url", "token"}, a Nightscout site asked when the
@@ -29,7 +31,7 @@ def migrate(value):
 
 def masked(text):
     """'tommy@example.com' -> 'to***@example.com', 'https://my.site.example/' -> 'my.site.example':
-    enough to recognise, not to reuse; at most 18 characters."""
+    enough to recognise, not to reuse; at most 17 characters."""
     if not text:
         return ""
     if "://" in text:
@@ -38,7 +40,7 @@ def masked(text):
         at = text.find("@")
         head = text if at < 0 else text[:at]
         out = head[:2] + "***" + ("" if at < 0 else text[at:])
-    return out if len(out) <= 18 else out[:17] + "~"
+    return out if len(out) <= 17 else out[:16] + "~"
 
 
 def number(value, name, lo, hi):
@@ -188,4 +190,7 @@ def check(incoming, old):
     steep = incoming.get("steep", old.get("steep"))
     if steep:
         value["steep"] = int(number(steep, "steep", 1, 10))
+    right = incoming.get("right", old.get("right"))
+    if right:
+        value["right"] = int(number(right, "right", 45, 65))
     return value

@@ -85,8 +85,9 @@ const TEXT = {
     daylightHint: 'Under the time in range the mug then shows, by turns, the clock, how long the day is where you are and how much longer (+) or shorter (-) it is than yesterday, in minutes and seconds.',
     drinkSection: 'Tea and New Year', steep: 'Tea timer',
     steepHint: 'When you pour a hot drink into the mug, a ring starts to fill around the edge of the display and the drink view shows the time left. When the tea is ready the ring blinks and the drink comes up. Nothing beeps. Needs mug firmware 142 or later.',
+    right: 'Drink is just right at', rightHint: 'When a hot drink has cooled to this temperature it turns from amber to mint, and the mug shows it once. Choose the number the mug shows when you like your drink. The drink itself is warmer than the number, so taste with care.',
     newYear: 'Try the New Year show',
-    newYearHint: 'At midnight on New Year’s Eve the mug counts down the last ten seconds, then the new year fills the display behind fireworks. This button shows it now, for about a minute.',
+    newYearHint: 'At midnight on New Year’s Eve the mug counts down the last ten seconds, then the new year fills the display behind fireworks. This button shows it now, for about a minute. If you slept, the first tap on the mug on New Year’s Day shows it once more; another tap ends it.',
     placeNone: 'No place found. Try another spelling or a nearby town.', placeFailed: 'The place search did not answer. Check the internet connection and try again.',
     hereFailed: 'The location could not be read. Search for the place instead.', needPlace: 'Choose a place for the weather and the length of the day: search, or use this phone’s location.',
     placeKept: 'The mug keeps the place it has.', placeChosen: 'Place',
@@ -164,8 +165,9 @@ const TEXT = {
     daylightHint: 'Under tiden i målområdet visar muggen då i tur och ordning klockan, hur lång dagen är där du är och hur mycket längre (+) eller kortare (-) den är än i går, i minuter och sekunder.',
     drinkSection: 'Te och nyår', steep: 'Tetimer',
     steepHint: 'När du häller en varm dryck i muggen börjar en ring fyllas runt kanten på skärmen, och dryckesvyn visar hur lång tid som är kvar. När teet är klart blinkar ringen och drycken visas. Inget piper. Kräver firmware 142 eller senare på muggen.',
+    right: 'Drycken är lagom vid', rightHint: 'När en varm dryck har svalnat till den här temperaturen går den från gult till mint, och muggen visar den en gång. Välj den siffra muggen visar när du tycker att drycken är god. Själva drycken är varmare än siffran, så smaka försiktigt.',
     newYear: 'Prova nyårsshowen',
-    newYearHint: 'Vid midnatt på nyårsafton räknar muggen ner de sista tio sekunderna, och sedan fyller det nya året skärmen bakom fyrverkerier. Knappen visar showen nu, i ungefär en minut.',
+    newYearHint: 'Vid midnatt på nyårsafton räknar muggen ner de sista tio sekunderna, och sedan fyller det nya året skärmen bakom fyrverkerier. Knappen visar showen nu, i ungefär en minut. Om du sov visar muggen den en gång till när du knackar på den första gången på nyårsdagen; en knackning till avslutar den.',
     placeNone: 'Ingen plats hittades. Prova en annan stavning eller en ort i närheten.', placeFailed: 'Platssökningen svarade inte. Kontrollera internetanslutningen och försök igen.',
     hereFailed: 'Positionen gick inte att läsa. Sök efter platsen i stället.', needPlace: 'Välj en plats för vädret och dagens längd: sök, eller använd telefonens position.',
     placeKept: 'Muggen behåller platsen den har.', placeChosen: 'Plats',
@@ -243,8 +245,9 @@ const TEXT = {
     daylightHint: '开启后，在范围内时间的下方会轮流显示时间、您所在地的白昼时长，以及比昨天长（+）或短（-）多少（分和秒）。',
     drinkSection: '茶与新年', steep: '泡茶计时',
     steepHint: '向杯中倒入热饮后，屏幕边缘会有一圈光环开始填充，饮品画面显示剩余时间。茶泡好时光环闪烁并显示饮品画面，不会发出声音。需要杯子固件 142 或更高版本。',
+    right: '饮品最佳温度', rightHint: '热饮降到此温度时，颜色由琥珀色变为薄荷绿，杯子会显示一次。请选择您觉得口感最好时杯子显示的数字。饮品本身比显示的数字更热，请小心品尝。',
     newYear: '试看新年表演',
-    newYearHint: '除夕午夜，杯子会倒数最后十秒，然后新的年份在烟花后面铺满屏幕。点此按钮可立即观看，约一分钟。',
+    newYearHint: '除夕午夜，杯子会倒数最后十秒，然后新的年份在烟花后面铺满屏幕。点此按钮可立即观看，约一分钟。如果您睡着了，元旦当天第一次轻敲杯子会再放一次；再敲一下即可结束。',
     placeNone: '未找到地点。请换一种拼写或附近的城镇。', placeFailed: '地点搜索没有响应。请检查网络连接后重试。',
     hereFailed: '无法读取位置。请改为搜索地点。', needPlace: '请为天气和白昼时长选择地点：搜索，或使用本手机的位置。',
     placeKept: '杯子保留现有的地点。', placeChosen: '地点',
@@ -462,10 +465,11 @@ function render(state) {
     form.elements.nightEnd.value = hhmm(nightEnd);
     form.elements.nightBright.value = String(Math.round(nightBright / 10) * 10);
     form.elements.nightClock.value = nightClock ? 'on' : 'off';
-    form.elements.weather.value = state.w & 3 ? 'on' : 'off';      // 0 off, 1 on in °C, 2 in °F, + 4 daylight, + 8 x tea minutes
+    form.elements.weather.value = state.w & 3 ? 'on' : 'off';      // 0 off, 1 on in °C, 2 in °F, + 4 daylight, + 8 x tea minutes, + 128 x just right
     form.elements.daylight.value = state.w & 4 ? 'on' : 'off';
     form.elements.tempUnit.value = (state.w & 3) === 2 ? 'f' : 'c';
-    form.elements.steep.value = String(state.w >> 3 || 0);         // + 8 x the tea timer's minutes
+    form.elements.steep.value = String((state.w >> 3) & 15);       // + 8 x the tea timer's minutes
+    form.elements.right.value = String(state.w >> 7 || 55);        // + 128 x the drink's just right in °C (1.22)
     showPlace();
     form.dataset.filled = '1';
   }
@@ -782,9 +786,10 @@ form.onsubmit = async (event) => {
   const weather = data.get('weather') === 'on' ? { f: data.get('tempUnit') === 'f', ...at } : null;
   const daylight = data.get('daylight') === 'on' ? { ...at } : null;
   const steep = Number(data.get('steep')) || 0;
+  const right = Number(data.get('right')) || 55;
   if ((weather || daylight) && !place && !hasPlace()) return say(t('needPlace'), 'err');
   const settings = {
-    people, unit, low, high, seeThrough, night, nightStart, nightEnd, nightBright, nightClock, eyes, refined, tz: timeZone(), weather, daylight, steep,
+    people, unit, low, high, seeThrough, night, nightStart, nightEnd, nightBright, nightClock, eyes, refined, tz: timeZone(), weather, daylight, steep, right,
   };
 
   saveBtn.disabled = true;

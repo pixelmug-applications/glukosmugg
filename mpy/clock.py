@@ -86,6 +86,22 @@ def new_year(day, minutes):
     return m == 1 and d == 1 and minutes < 20
 
 
+REPLAY_MIN = 360         # from 06:00 on New Year's Day a tap shows what those asleep missed
+
+
+def show_year(day):
+    """The year the New Year show is about when tried out: all January the one that has just begun,
+    after that the next."""
+    y, m, _ = civil_from_days(day)
+    return y if m == 1 else y + 1
+
+
+def replay(day, minutes):
+    """The year to celebrate once more, from REPLAY_MIN on 1 January to midnight, else None."""
+    y, m, d = civil_from_days(day)
+    return y if m == 1 and d == 1 and minutes >= REPLAY_MIN else None
+
+
 COUNT_S = 10             # the big countdown: the last 10 seconds of the year
 
 

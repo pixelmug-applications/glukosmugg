@@ -1309,6 +1309,48 @@ class MugTest(unittest.TestCase):
         self.assertIsNone(ny._demo)                            # and then it ends
         self.assertEqual(micropyxel.texts[0][2], "SETUP")
 
+    def test_the_try_out_shows_the_new_year_all_january(self):
+        days = self.m["clock"].days_from_civil
+        self.login(tz=self.CET)
+        for date, year in (((2027, 1, 1), 2027), ((2027, 1, 31), 2027), ((2027, 2, 1), 2028), ((2026, 12, 30), 2027)):
+            CLOCK["now"] = days(*date) * 86400 + 12 * 3600
+            self.m["new_year"]({}, None)
+            self.assertEqual(newyear._demo[1], year, date)
+        newyear._demo = None
+
+    def test_the_first_tap_on_new_years_day_shows_the_show_again(self):
+        graph, m, gs = self.motion()
+        ny = newyear
+        self.addCleanup(setattr, graph, "_replayed", None)
+        self.addCleanup(setattr, ny, "_demo", None)
+        good, low = self.series(120), self.series(60)
+
+        def tap(readings, when, stale=False, night=0.0, frames=8):
+            gs.events = gs.EVENT_TAP
+            for _ in range(frames):
+                graph.draw(readings, stale, 70, 180, "mmol", None, night, when)
+            return ny._demo is not None
+        noon = self.at(2027, 1, 1, 720)
+        self.assertFalse(tap(good, self.at(2027, 1, 2, 720)))     # another day
+        self.assertFalse(tap(good, self.at(2027, 1, 1, 359)))     # too early
+        self.assertFalse(tap(good, None))
+        self.assertFalse(tap(low, noon))                          # the value matters more
+        self.assertFalse(tap(good, noon, stale=True))
+        self.assertFalse(tap(good, self.at(2027, 1, 1, 400), night=1.0))
+        self.assertTrue(tap(good, noon))                          # now
+        self.assertEqual(ny._demo[1], 2027)
+        self.assertTrue(tap(good, noon))                          # a second knock at once changes nothing
+        self.assertTrue(tap(good, noon, frames=ny.COUNT_F + 30))
+        self.assertIn(graph._ny.GOLD, micropyxel.frame)
+        self.assertFalse(tap(good, noon))                         # a later one ends it
+        self.assertEqual(graph.view(), "graph")
+        self.assertFalse(tap(good, noon))                         # only once: the tap is a tap again
+        self.assertEqual(graph.view(), "tir")
+        graph._replayed = None                                    # left alone it ends by itself
+        self.assertTrue(tap(good, noon))
+        self.frames(good, ny.DEMO_F)
+        self.assertIsNone(ny._demo)
+
     def test_humming_after_an_hour_in_range(self):
         graph, extras = self.m["graph"], self.m["graph"].extras
         for in_range_from, hums in ((60, False), (55, True)):   # index of the first in-range value
@@ -1576,7 +1618,7 @@ class MugTest(unittest.TestCase):
              "backup": {"url": "https://another-long-nightscout-name.example.org", "token": "z"}}],
             "unit": "mgdl", "low": 199, "high": 400, "seeThrough": 100, "night": False,
             "nightStart": 1439, "nightEnd": 1439, "nightBright": 100,
-            "weather": {"lat": -33.87, "lon": 151.21, "f": True}, "daylight": {}, "steep": 10})
+            "weather": {"lat": -33.87, "lon": 151.21, "f": True}, "daylight": {}, "steep": 10, "right": 65})
         for feed in self.m["feeds"]:
             feed.status, feed.via_backup = "error", True
             feed.readings = [(NOW - 9999 * MINUTE, 399)]
@@ -1966,6 +2008,34 @@ class MugTest(unittest.TestCase):
         self.m["draw"](None)
         self.assertEqual(graph.view(), "graph")                  # only once
 
+    def test_just_right_is_a_setting(self):
+        self.login()
+        requests.handler = dexcom_ok([120, 125, 130])
+        self.m["update"](None)
+        cup, temp = self.cup(125.0)
+        graph = self.m["graph"]
+        self.send({"right": 60, "steep": 4})
+        self.assertEqual((self.saved()["right"], cup.right), (60, 60))
+        self.assertEqual(self.m["read_state"]()["w"], 128 * 60 + 8 * 4)
+        self.send({"unit": "mgdl", "steep": 0})                  # other settings keep it
+        self.assertEqual(cup.right, 60)
+        self.m["update"](None)
+        self.pour(temp, [22.0, 50.0, 66.0, 67.0, 66.0, 65.0, 64.0, 63.0, 62.0, 61.0, 61.0])
+        self.assertFalse(cup.take_jump())                        # 61: still too hot
+        micropyxel.cls(0)
+        cup.draw(0)
+        self.assertIn(graph.AMBER, micropyxel.frame)
+        self.pour(temp, [60.0, 60.0])
+        self.assertTrue(cup.take_jump())                         # 60: now, and in mint
+        micropyxel.cls(0)
+        cup.draw(0)
+        self.assertIn(graph.MINT, micropyxel.frame)
+        self.assertNotIn(graph.AMBER, micropyxel.frame)
+        for bad in (44, 66, "hot"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    self.send({"right": bad})
+
     def test_cold_milk_still_gives_just_right(self):
         cup, temp = self.cup(125.0)
         self.pour(temp, [66.0, 66.0, 65.0, 51.0, 51.0])          # a fast fall: not yet
@@ -2068,6 +2138,13 @@ class MugTest(unittest.TestCase):
         self.assertEqual(sky.next_fetch - CLOCK["ticks"], weather.WAKE_MS)
         self.assertEqual(cup.temp, 30.0)
         self.assertFalse(cup.take_jump())                        # no news about a drink from before
+
+    def test_a_cold_drink_shows_with_a_sensor_that_gives_whole_degrees(self):
+        cup, temp = self.cup(125.0)
+        self.pour(temp, [45.0, 44.0, 44.0, 43.0, 42.0, 42.0, 41.0, 41.0, 40.0, 40.0, 40.0])
+        self.assertFalse(cup.take_jump())
+        self.pour(temp, [39.0, 39.0])
+        self.assertTrue(cup.take_jump())
 
     def test_a_poured_out_drink_does_not_count_as_cold(self):
         cup, temp = self.cup(125.0)
@@ -2188,7 +2265,7 @@ class MugTest(unittest.TestCase):
                     micropyxel.cls(0)
                     drink.draw(frame, t, str(int(t)), "14:35" if frame % 8 else None)
                     self.assertEqual({micropyxel.frame[y * 32] for y in range(16)}, {0})
-        self.assertEqual([drink.zone(t) for t in (35, 40, 54, 55)], ["cold", "warm", "warm", "hot"])
+        self.assertEqual([drink.zone(t) for t in (35, 40, 55, 56)], ["cold", "warm", "warm", "hot"])
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # drink.py — the drink's temperature from the mug's own sensor, as one more short view in the
 # graph's cycle while there is a warm drink in the mug: a cup with rising steam on the left and
 # the temperature on the right, amber while too hot, mint while just right, blue once it has cooled.
-# When a hot drink has cooled to just right (below HOT) the cycle jumps to this view once ("drink it
+# When a hot drink has cooled to just right (RIGHT, or the setting "right") the cycle jumps to this view once ("drink it
 # now"), and once more when it cools below COLD ("your coffee got cold").
 #
 # The sensor is read with the firmware's temp module (temp.read(), degrees C after
@@ -21,11 +21,13 @@ BAD = 125.0           # what temp.read() gives on firmware with the wrong ADC pi
 LOWEST, HIGHEST = -20.0, 100.0   # outside this it is not a drink
 SHOW_MIN = 30.0       # a warm drink: the view joins the cycle from here ...
 HIDE_MIN = 28.0       # ... and leaves it below this
-HOT = 55.0            # from here too hot (amber, three wisps of steam), below it just right (mint) ...
-REARM_HOT = 58.0      # ... and the "just right" jump is armed above this
+RIGHT = 55            # above this too hot (amber, three wisps of steam), from it down just right (mint);
+                      # a setting, since people differ (as shown on the mug: the drink itself is warmer)
+REARM_HOT = 3         # the "just right" jump is armed this much above it
 COLD = 40.0           # below this cooled (blue, no steam) ...
 REARM = 43.0          # ... and the "got cold" jump is armed above this
-SLOW = 1.0            # a cooling drink changes less than this per reading; a faster fall is a
+SLOW = 1.5            # a cooling drink changes less than this per reading (the sensor gives whole
+                      # degrees, so one degree at a time is slow); a faster fall is a
                       # drink poured out or topped up with cold water, not one that went cold
 
 
@@ -33,6 +35,7 @@ class Drink:
     def __init__(self, sensor, fahrenheit=False):
         self.sensor = sensor
         self.fahrenheit = fahrenheit
+        self.right = RIGHT      # degrees C, the warmest that is just right
         self.reads = []
         self.temp = None        # degrees C, or None without a usable reading
         self.warm = False       # a warm drink is in the mug: the view is in the cycle
@@ -76,9 +79,9 @@ class Drink:
         if self.warm and not was and before is not None:
             self.poured = True              # it was cool a moment ago: not a drink found at start-up
         slow = before is not None and before - self.temp < SLOW
-        if self.temp >= REARM_HOT:
+        if self.temp >= self.right + REARM_HOT:
             self.armed_hot = True
-        elif self.armed_hot and self.temp < HOT and (slow or self.temp < COLD):
+        elif self.armed_hot and self.temp <= self.right and (slow or self.temp < COLD):
             self.armed_hot = False          # after a splash of cold milk it waits for a slow reading
             self.jump = self.temp >= COLD
         if self.temp >= REARM:
@@ -104,7 +107,7 @@ class Drink:
         return str(int(t + 0.5))
 
     def draw(self, frame, clock=None):
-        draw(frame, self.temp, self.text(), clock)
+        draw(frame, self.temp, self.text(), clock, self.right)
 
 
 # ---------------------------------------------------------------- the picture
@@ -121,19 +124,19 @@ WISPS = {"hot": (2, 5, 8), "warm": (3, 6), "cold": ()}   # steam columns, counte
 WAVE = (0, 0, 1, 1, 0, 0, -1, -1)                         # each wisp sways as it rises
 
 
-def zone(temp):
+def zone(temp, right=RIGHT):
     """'hot', 'warm' or 'cold'."""
-    if temp >= HOT:
+    if temp > right:
         return "hot"
     return "warm" if temp >= COLD else "cold"
 
 
-def draw(frame, temp, txt, clock=None):
+def draw(frame, temp, txt, clock=None, right=RIGHT):
     """The cup with steam and the temperature; clock: the time as '14:35' above it, or None."""
     import graph as g
     import look
     import views
-    z = zone(temp)
+    z = zone(temp, right)
     col = {"hot": g.AMBER, "warm": g.MINT, "cold": g.BLUE}[z]
     look.tones(CUP_X, CUP_Y, CUP, {"w": g.WHITE, "l": g.LIGHT, "g": g.GRAY, "d": g.TRACK})
     for x in range(CUP_X, CUP_X + 9):                  # the drink's surface
